@@ -213,6 +213,17 @@ body[data-v="vChart"] #topMain{display:none}
 .chk span{flex:1;min-width:0}
 #taRange{margin-top:4px}
 .news{padding:4px 14px}
+.fng{padding:12px 14px}.fngTop{display:flex;justify-content:space-between;align-items:baseline}.fngTop span{font-size:12px;font-weight:600;color:var(--mut)}.fngTop small{font-weight:500;margin-left:4px}
+.fngTop b{font-family:var(--mono);font-size:22px;font-weight:700}
+.fngBar{position:relative;height:6px;border-radius:3px;margin:8px 0 6px;background:linear-gradient(90deg,#e5484d,#f5a524 30%,#9ba1a6 50%,#46a758 75%,#30a46c)}
+.fngBar i{position:absolute;top:-3px;width:4px;height:12px;margin-left:-2px;border-radius:2px;background:var(--tx,#fff);box-shadow:0 0 0 2px var(--bg,#000)}
+.fngSub{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.fng.r{border:1px solid var(--dn)}.fng.r .fngTop b{color:var(--dn)}
+.fngNote{margin-top:8px;font-size:12px;font-weight:700;color:var(--dn)}
+.fng.x{border:2px solid var(--dn);background:color-mix(in srgb,var(--dn) 14%,var(--card,transparent));animation:fngBlink 1.2s ease-in-out infinite}.fng.x .fngTop b{color:var(--dn);font-size:28px}
+.fngAlert{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--dn);color:#fff;font-size:13px;font-weight:700}
+.fngAlert button{background:#fff;color:var(--dn);border:0}
+@keyframes fngBlink{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--dn) 35%,transparent)}}
 .nrow{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-bottom:1px solid var(--bd);border-radius:0;padding:10px 0;min-height:0;text-align:left;font-weight:500}
 .nrow:last-child{border-bottom:0}
 .nrow b{flex:none;font-size:12px;color:var(--ac)}

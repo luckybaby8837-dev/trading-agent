@@ -1082,7 +1082,47 @@
   }
   function renderHome() {
     $("topDate").textContent = new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
-    renderHero(); renderRules(); renderNews(); renderTicks(); renderOpen();
+    renderHero(); renderRules(); renderNews(); renderFng(); renderTicks(); renderOpen();
+  }
+  // 공포·탐욕 지수: 코인마켓캡 (브라우저에서 바로 못 받아서 GitHub가 1시간마다 받아 둔 파일). 없으면 alternative.me 로 대신
+  // 10 이하 빨강, 5 이하 깜빡임 + (허락했으면) 폰 알림. 2026-11-29 사용자 요청
+  const FNG_URL = "https://raw.githubusercontent.com/luckybaby8837-dev/trading-agent/data/fng.json";
+  const fngName = (v) => (v < 20 ? "극단적 공포" : v < 40 ? "공포" : v < 60 ? "중립" : v < 80 ? "탐욕" : "극단적 탐욕");
+  st.fng = Store.pref.get("fng", null);
+  async function loadFng() {
+    let f = null;
+    try { const r = await fetch(FNG_URL + "?t=" + Math.floor(Date.now() / 300e3)); if (r.ok) { const j = await r.json(); if (j && j.v != null) f = j; } } catch {}
+    if (!f) try {
+      const j = await (await fetch("https://api.alternative.me/fng/?limit=8")).json();
+      const d = (j.data || []).map((x) => ({ v: +x.value, t: +x.timestamp })).reverse();
+      if (d.length) f = { src: "alternative.me", v: d[d.length - 1].v, t: d[d.length - 1].t, list: d, at: Math.floor(Date.now() / 1000) };
+    } catch {}
+    if (f) { st.fng = f; Store.pref.set("fng", f); }
+    renderFng(); fngAlarm();
+  }
+  function renderFng() {
+    const f = st.fng, box = $("hFng");
+    if (!f || f.v == null) { box.hidden = true; return; }
+    const v = f.v, lv = v <= 5 ? " x" : v <= 10 ? " r" : "";
+    const prev = f.list && f.list.length > 1 ? f.list[f.list.length - 2].v : null;
+    const old = Date.now() / 1000 - (f.at || f.t) > 6 * 3600;
+    const when = new Date(f.t * 1000), ws = `${when.getMonth() + 1}/${when.getDate()} ${when.toTimeString().slice(0, 5)}`;
+    const cmc = f.src === "coinmarketcap";
+    box.hidden = false; box.className = "card fng" + lv;
+    box.innerHTML = `<div class="fngTop"><span>공포·탐욕 지수 <small>${cmc ? "코인마켓캡" : "alternative.me (대신)"}</small></span><b>${v}</b></div>
+      <div class="fngBar"><i style="left:${Math.max(0, Math.min(100, v))}%"></i></div>
+      <div class="fngSub"><span>${fngName(v)}${prev != null ? ` · 전날 ${prev}` : ""}</span><span>${old ? "업데이트 늦음 · " : ""}${ws}</span></div>
+      ${v <= 5 ? `<div class="fngAlert">5 이하 · 아주 드문 극단 공포${"Notification" in window && Notification.permission === "default" ? ` <button class="sm" id="fngPerm">폰 알림 켜기</button>` : ""}</div>` : v <= 10 ? `<div class="fngNote">10 이하 · 극단 공포</div>` : ""}`;
+    const b = $("fngPerm"); if (b) b.onclick = () => Notification.requestPermission().then(() => { renderFng(); fngAlarm(); });
+  }
+  // 5 이하가 되면 그날 한 번만 진동 + 알림 (앱이 열려 있을 때)
+  function fngAlarm() {
+    const f = st.fng; if (!f || f.v > 5) return;
+    const day = today(); if (Store.pref.get("fngAlarm", "") === day) return;
+    Store.pref.set("fngAlarm", day);
+    try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch {}
+    if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker)
+      navigator.serviceWorker.ready.then((r) => r.showNotification(`공포·탐욕 지수 ${f.v}`, { body: "5 이하 · 아주 드문 극단 공포 구간이에요", icon: "icon-192.png", tag: "fng" })).catch(() => {});
   }
   function renderRules() { const r = rulesText(), b = $("hRules"); b.hidden = !r; b.innerHTML = r ? `<div class="rulesT"><b>내 매매 규칙</b>${esc(r)}</div>` : ""; }
   let hT = 0;
@@ -1946,6 +1986,7 @@
     moveManual();
     renderHome();
     loadFx(); setInterval(loadFx, 6 * 3600e3);
+    loadFng(); setInterval(loadFng, 15 * 60e3);
     pollUpbit(); setInterval(pollUpbit, 4000);
     await loadChart();
     setInterval(() => { if (document.hidden) return; if ($("vTrade").classList.contains("on")) renderTrades(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vHome").classList.contains("on")) { renderOpen(); renderNews(); } if ($("vTeam").classList.contains("on")) renderTeamList(); if ($("vTRisk").classList.contains("on")) renderRiskLive(); if ($("vTMind").classList.contains("on")) { renderMindNow(); renderTilt(); } }, 3000);
