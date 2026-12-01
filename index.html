@@ -33,7 +33,6 @@
     <div class="card hero" id="hHero"></div>
     <div class="card" id="hRules" hidden></div>
     <div class="card news" id="hNews" hidden></div>
-    <div class="card fng" id="hFng" hidden></div>
     <div class="ticks" id="hTick"></div>
     <div class="lk">
       <a href="https://www.tradingview.com/chart/?symbol=BYBIT%3ABTCUSDT.P" target="_blank" rel="noopener">트레이딩뷰 <small>BTC</small></a>
@@ -87,6 +86,25 @@
     <div id="teamList"></div>
   </section>
 
+  <!-- 시장 (2026-12-01 탭 추가: 공포지수·펀딩비·김프·일정을 한곳에) -->
+  <section id="vMarket" class="view">
+    <div class="head"><h2>시장</h2></div>
+    <p class="mut sm role">지금 시장이 과열인지 공포인지 한눈에 · 판단은 내가 해요</p>
+    <div class="card fng" id="hFng" hidden></div>
+    <div class="card"><h3>펀딩비 · 미결제약정 · 롱:숏</h3><div id="ttBody"></div><p class="mut sm" id="ttNote" style="margin-bottom:0"></p>
+      <div class="row" style="margin-top:12px"><button class="primary" id="ttCopy">시장 자료 복사</button><button id="ttClaude">Claude 열기</button></div></div>
+    <div class="grid2">
+      <div class="card stat"><span>달러 환율</span><b id="aFx">—</b><small id="aFxNote" class="mut"></small></div>
+      <div class="card stat"><span>업비트 테더(USDT)</span><b id="aUsdt">—</b><small id="aUsdtNote" class="mut"></small></div>
+    </div>
+    <div class="card"><h3>김치 프리미엄</h3><div id="kpTable"></div></div>
+    <div class="card"><h3>중요 일정 <small class="mut">CPI · 금리 · 고용</small></h3>
+      <p class="mut sm" style="margin-top:0">넣어 두면 발표 앞뒤 1시간에 홈·새 매매에서 경고해요. 시간은 한국 시간이에요.</p>
+      <div id="rkEvList"></div>
+      <div class="row"><div><label for="rkEvD">날짜</label><input id="rkEvD" type="date"></div><div><label for="rkEvT">시간</label><input id="rkEvT" type="time" value="22:30"></div></div>
+      <div class="row"><div><label for="rkEvN">이름</label><input id="rkEvN" type="text" placeholder="예: CPI, FOMC"></div><button class="primary" id="rkEvAdd" style="align-self:flex-end">+ 일정 넣기</button></div></div>
+  </section>
+
   <!-- 리스크 매니저 -->
   <section id="vTRisk" class="view">
     <div class="head tpage"><button class="back" data-back="vSet" aria-label="설정으로"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>🛡 리스크 매니저</h2></div>
@@ -99,13 +117,6 @@
       <div class="row"><div><label for="rkEn">진입가</label><input id="rkEn" type="number" inputmode="decimal" step="any"></div><div><label for="rkSl">손절가</label><input id="rkSl" type="number" inputmode="decimal" step="any"></div></div>
       <div class="row"><div><label for="rkLev">레버리지 (배)</label><input id="rkLev" type="number" inputmode="decimal" step="any" value="10"></div><div><label for="rkRisk">이번 매매 위험 (%)</label><input id="rkRisk" type="number" inputmode="decimal" step="any"></div></div>
       <div id="rkOut"></div></div>
-    <div class="card"><h3>중요 일정 <small class="mut">CPI · 금리 · 고용</small></h3>
-      <p class="mut sm" style="margin-top:0">넣어 두면 발표 앞뒤 1시간에 홈·새 매매에서 경고해요. 시간은 한국 시간이에요.</p>
-      <div id="rkEvList"></div>
-      <div class="row"><div><label for="rkEvD">날짜</label><input id="rkEvD" type="date"></div><div><label for="rkEvT">시간</label><input id="rkEvT" type="time" value="22:30"></div></div>
-      <div class="row"><div><label for="rkEvN">이름</label><input id="rkEvN" type="text" placeholder="예: CPI, FOMC"></div><button class="primary" id="rkEvAdd" style="align-self:flex-end">+ 일정 넣기</button></div></div>
-    <div class="card"><h3>시장 위험</h3><div id="ttBody"></div><p class="mut sm" id="ttNote" style="margin-bottom:0"></p>
-      <div class="row" style="margin-top:12px"><button class="primary" id="ttCopy">시장 자료 복사</button><button id="ttClaude">Claude 열기</button></div></div>
     <div class="card"><h3>거부 기준</h3>
       <div class="row"><div><label for="rkCPer">한 매매 손실 (%)</label><input id="rkCPer" type="number" inputmode="decimal" step="any"></div><div><label for="rkCDay">하루 손실 (%)</label><input id="rkCDay" type="number" inputmode="decimal" step="any"></div><div><label for="rkCLev">최대 레버리지</label><input id="rkCLev" type="number" inputmode="decimal" step="any"></div></div>
       <p class="mut sm" style="margin:6px 0 0">손절가 없음 · 손절 시 계좌 손실이 기준 초과 · 레버리지 초과 · 청산가가 손절가보다 먼저 · 오늘 손실 한도 도달 → 거부. 계좌는 바이비트 자산 기준이에요.</p></div>
@@ -159,13 +170,8 @@
   <!-- 돈 관리 (홈에서 들어옴) -->
   <section id="vAcct" class="view">
     <div class="head tpage"><button class="back" data-back="vHome" aria-label="홈으로"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>돈 관리</h2></div>
-    <p class="mut sm role">손익 · 출금·입금 · 김프·환율</p>
+    <p class="mut sm role">손익 · 출금·입금</p>
     <div class="card"><h3>손익</h3><div class="seg" id="pnlSeg"></div><div id="pnlBody"></div></div>
-    <div class="grid2">
-      <div class="card stat"><span>달러 환율</span><b id="aFx">—</b><small id="aFxNote" class="mut"></small></div>
-      <div class="card stat"><span>업비트 테더(USDT)</span><b id="aUsdt">—</b><small id="aUsdtNote" class="mut"></small></div>
-    </div>
-    <div class="card"><h3>김치 프리미엄</h3><div id="kpTable"></div></div>
     <div class="card"><h3>진행 중 포지션</h3><div id="openBody"></div></div>
     <div class="card" id="wdCard">
       <h3>출금</h3>
@@ -197,8 +203,8 @@
     <div class="card">
       <h3>돈 관리 · 도구</h3>
       <div class="toolList">
-        <button data-open="vAcct"><b>💰 돈 관리</b><span>손익 · 출금·입금 · 김프·환율</span><i>›</i></button>
-        <button data-open="vTRisk"><b>🛡 리스크 매니저</b><span>손실 한도 · 진입 전 계산기 · 중요 일정</span><i>›</i></button>
+        <button data-open="vAcct"><b>💰 돈 관리</b><span>손익 · 출금·입금</span><i>›</i></button>
+        <button data-open="vTRisk"><b>🛡 리스크 매니저</b><span>손실 한도 · 진입 전 계산기</span><i>›</i></button>
         <button data-open="vTMind"><b>🧠 심리 코치</b><span>틸트 점수 · 감정 패턴 · 내 규칙</span><i>›</i></button>
         <button data-open="vTData"><b>📊 데이터 분석가</b><span>내 매매 성적</span><i>›</i></button>
         <button data-open="vTTalk"><b>🛋 상담사</b><span>Claude와 마음 이야기</span><i>›</i></button>
@@ -246,13 +252,14 @@
       <input type="file" id="impFile" accept="application/json,.json,.txt" hidden>
       <div class="mut sm" id="impMsg"></div>
     </div>
-    <p class="mut sm" style="text-align:center;margin:18px 0 6px">앱 버전 <b id="appVer">v81</b></p>
+    <p class="mut sm" style="text-align:center;margin:18px 0 6px">앱 버전 <b id="appVer">v82</b></p>
   </section>
 </main>
 
 <nav class="tabs">
   <button data-v="vHome" class="on"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg><span>홈</span></button>
   <button data-v="vChart"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16"/><rect x="4.5" y="8" width="5" height="7" rx="1"/><rect x="14.5" y="6" width="5" height="9" rx="1"/></svg><span>차트</span></button>
+  <button data-v="vMarket"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg><span>시장</span></button>
   <button data-v="vTrade"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg><span>기록</span></button>
 </nav>
 

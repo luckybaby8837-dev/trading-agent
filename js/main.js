@@ -132,6 +132,7 @@
     if (v === "vTData") renderData();
     if (v === "vTTalk") renderTalk();
     if (v === "vAcct") renderAcct();
+    if (v === "vMarket") renderMarket();
     if (v !== "vChart") stopTool();
     if (v !== "vJournal") formHome(); // 일지 쓰는 칸은 하나: 홈에 두고, 일지 화면에서 쓸 때만 옮겨 옴
   }
@@ -201,7 +202,7 @@
   }
   async function pollUpbit() {
     if (document.hidden) return;
-    try { st.upbit = await Market.upbit(); renderTop(); if ($("vAcct").classList.contains("on")) renderAcct(); homeSoon(); } catch {}
+    try { st.upbit = await Market.upbit(); renderTop(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vMarket").classList.contains("on")) renderKp(); homeSoon(); } catch {}
   }
   async function loadFx() {
     const f = await Market.usdkrw();
@@ -947,6 +948,9 @@
   }
   function renderAcct() {
     if ($("wdBody")) renderCash();
+    renderKp(); renderAcct2();
+  }
+  function renderKp() {
     $("aFx").textContent = st.fx ? "₩" + st.fx.rate.toFixed(2) : "—";
     $("aFxNote").textContent = st.fx ? "기준 " + new Date(st.fx.at).toLocaleDateString("ko-KR") + " · 하루 한 번 갱신" : "불러오는 중";
     const u = st.upbit.USDT;
@@ -956,6 +960,8 @@
       const up = st.upbit[c], p = price(c), k = kimp(c);
       return `<tr><td><b>${c}</b></td><td>${up ? krw(up.price) : "—"}</td><td>${p && st.fx ? krw(p * st.fx.rate) : "—"}</td><td class="${sgn(k || 0)}">${k == null ? "—" : pctS(k)}</td></tr>`;
     }).join("")}</table>`;
+  }
+  function renderAcct2() {
     const closed = st.trades.filter((t) => t.status === "closed" && inRange(pnlDay(t)) && !shadowed(t));
     const sum = (v) => closed.filter((t) => t.venue === v).reduce((a, t) => a + (realPnl(t) ?? 0), 0);
     const by = sum("bybit"), ub = sum("upbit"), tot = (toKrw(by, "USD") ?? 0) + ub;
@@ -1791,11 +1797,12 @@
         ${j.no.map((x) => `<div class="chk warn"><i>!</i><span>${esc(x)}</span></div>`).join("")}</div>`;
     }).join("") : `<div class="empty">진행 중인 선물 포지션이 없어요.</div>`;
   }
+  function renderMarket() { renderFng(); renderKp(); renderTTrend(); renderEvents(); }
   function renderRisk() {
     const c = riskCfg();
     $("rkCPer").value = c.per; $("rkCDay").value = c.day; $("rkCLev").value = c.lev;
     if (!$("rkEn").value) { const p = price(rk.coin); if (p) $("rkEn").value = +p.toFixed(rk.coin === "BTC" ? 1 : 2); }
-    renderRiskLive(); rkCalc(); renderTTrend(); renderEvents();
+    renderRiskLive(); rkCalc(); renderEvents();
   }
   function auditText(n) {
     const from = daysAgo(n - 1);
@@ -1859,10 +1866,11 @@
   function renderNews() {
     const items = [
       ...riskChecks().map((x) => ({ team: "리스크 매니저", v: "vTRisk", ...x })),
-      ...trendNews().map((x) => ({ team: "리스크 매니저", v: "vTRisk", ...x })),
+      ...trendNews().map((x) => ({ team: "시장", v: "vMarket", ...x })),
       ...mindChecks().filter((x) => x.lv === "warn").map((x) => ({ team: "심리 코치", v: "vTMind", ...x })),
     ];
-    for (const c of Market.COINS) { const k = kimp(c); if (k != null && (k >= 3 || k <= -1)) items.push({ team: "돈 관리", v: "vAcct", text: `${c} 김프 ${pctS(k)}` }); }
+    for (const c of Market.COINS) { const k = kimp(c); if (k != null && (k >= 3 || k <= -1)) items.push({ team: "시장", v: "vMarket", text: `${c} 김프 ${pctS(k)}` }); }
+    if (st.fng && st.fng.v <= 10) items.unshift({ team: "시장", v: "vMarket", text: `공포·탐욕 지수 ${st.fng.v} · ${st.fng.v <= 5 ? "5 이하 아주 드문 극단 공포" : "10 이하 극단 공포"}` });
     const box = $("hNews");
     box.hidden = !items.length;
     const x = items[0]; // 가장 중요한 것 한 줄만
@@ -2045,7 +2053,7 @@
     loadFr3(); setInterval(loadFr3, 5 * 60e3);
     pollUpbit(); setInterval(pollUpbit, 4000);
     await loadChart();
-    setInterval(() => { if (document.hidden) return; if ($("vTrade").classList.contains("on")) renderTrades(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vHome").classList.contains("on")) { renderOpen(); renderNews(); } if ($("vTeam").classList.contains("on")) renderTeamList(); if ($("vTRisk").classList.contains("on")) renderRiskLive(); if ($("vTMind").classList.contains("on")) { renderMindNow(); renderTilt(); } }, 3000);
+    setInterval(() => { if (document.hidden) return; if ($("vTrade").classList.contains("on")) renderTrades(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vMarket").classList.contains("on")) renderKp(); if ($("vHome").classList.contains("on")) { renderOpen(); renderNews(); } if ($("vTeam").classList.contains("on")) renderTeamList(); if ($("vTRisk").classList.contains("on")) renderRiskLive(); if ($("vTMind").classList.contains("on")) { renderMindNow(); renderTilt(); } }, 3000);
   })();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => Chart.retheme());
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
