@@ -1577,6 +1577,17 @@
     }).join("");
   }
   const whaleText = (c) => { const s = whaleSum(c); return s ? `고래 vs 개미(바이낸스 선물 롱 비중): 고래(상위 20% 포지션) ${s.w.toFixed(1)}% (24시간 ${ppS(s.dw1)}, 7일 ${ppS(s.dw7)}) · 전체 계좌 ${s.a.toFixed(1)}% (24시간 ${ppS(s.da1)}, 7일 ${ppS(s.da7)})` : "고래 vs 개미: 못 불러옴"; };
+  // 펀딩비 막대 (공포지수처럼): −0.03% ~ +0.05% 범위, 과열 기준선과 기본값(+0.01%) 표시, 3곳 값을 점으로
+  const FRG = { lo: -0.0003, hi: 0.0005 }, FR_COL = { bn: "#f0b90b", by: "#4f8cff", bg: "#1fc7d4" };
+  const frPos = (v) => Math.max(0, Math.min(100, (v - FRG.lo) / (FRG.hi - FRG.lo) * 100));
+  function frGauge(c) {
+    const f = fr3Of(c), s = frState(c);
+    const seen = [], marks = FR_EX.filter(([k]) => f[k] != null).map(([k, n]) => { const x = frPos(f[k]), up = seen.filter((y) => Math.abs(y - x) < 2).length; seen.push(x); return `<i class="frDot" style="left:${x.toFixed(1)}%;top:calc(50% - ${up * 9}px);background:${FR_COL[k]}" title="${n} ${frS(f[k])}"></i>`; }).join("");
+    const tick = (v, t) => `<span class="frTk" style="left:${frPos(v)}%"><em>${t}</em></span>`;
+    return `<div class="frG${s ? " " + s : ""}"><div class="frGTop"><b>${c}</b>${s ? `<small class="${s === "hot" ? "up" : "dn"}">3곳 모두 ${s === "hot" ? "롱 과열" : "숏 과열"}</small>` : ""}</div>
+      <div class="frBar" style="--c1:${frPos(FR.cold)}%;--c2:${frPos(FR.hot)}%">${tick(FR.cold, frS(FR.cold).replace("0000%", "%").replace("00%", "%"))}${tick(0.0001, "기본")}${tick(FR.hot, "+0.03%")}${marks}</div>
+      <div class="frLg">${FR_EX.map(([k, n]) => `<span><i style="background:${FR_COL[k]}"></i>${n} <b class="${f[k] == null ? "" : f[k] >= FR.hot ? "up" : f[k] <= FR.cold ? "dn" : ""}">${frS(f[k])}</b></span>`).join("")}</div></div>`;
+  }
   function trendNews() {
     const out = [];
     for (const c of Market.COINS) {
@@ -1683,10 +1694,7 @@
         const t = st.tick[c] || {}, l = lsr[c];
         return `<tr><td><b>${c}</b></td><td class="${sgn(t.chg || 0)}">${t.chg != null ? pctS(t.chg) : "—"}</td><td>${t.oi ? bigUsd(t.oi) : "—"}</td><td>${l ? `${(l.buy * 100).toFixed(0)} : ${(l.sell * 100).toFixed(0)}` : "—"}</td></tr>`;
       }).join("")}</table>
-      <table class="fr3"><tr><th>펀딩비</th>${FR_EX.map(([, n]) => `<th>${n}</th>`).join("")}</tr>${Market.COINS.map((c) => {
-        const f = fr3Of(c), s = frState(c);
-        return `<tr class="${s ? "frHit" : ""}"><td><b>${c}</b>${s ? ` <small class="${s === "hot" ? "up" : "dn"}">${s === "hot" ? "롱 과열" : "숏 과열"}</small>` : ""}</td>${FR_EX.map(([k]) => `<td class="${frC(f[k])}">${frS(f[k])}</td>`).join("")}</tr>`;
-      }).join("")}</table>`;
+      <div class="frGs"><div class="frGh">펀딩비 <small>8시간마다 · 숏 과열 ← → 롱 과열</small></div>${Market.COINS.map(frGauge).join("")}</div>`;
       const n = trendNews(), perm = "Notification" in window && Notification.permission === "default";
       $("ttNote").innerHTML = (n.length ? `<b class="dn">${esc(n.map((x) => x.text).join(" · "))}</b><br>` : "")
         + `3곳이 모두 ${frS(FR.hot)} 이상이면 롱 과열, 모두 ${frS(FR.cold)} 이하면 숏 과열 알람이 와요. (앱이 열려 있을 때, 하루 한 번)`

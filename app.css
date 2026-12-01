@@ -220,6 +220,13 @@ body[data-v="vChart"] #topMain{display:none}
 .whSp{display:block;width:100%;height:64px;margin-top:8px}.whSp polyline{fill:none;stroke-width:1.8;vector-effect:non-scaling-stroke}.whSp .lW{stroke:var(--ac)}.whSp .lA{stroke:#f5a524}
 .whAx{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mut);margin:2px 0 6px}
 .whN{margin:6px 0 0}
+.frGs{margin-top:12px;padding-top:10px;border-top:1px solid var(--bd)}.frGh{font-size:12px;font-weight:600;color:var(--mut);margin-bottom:4px}.frGh small{font-weight:500;margin-left:4px}
+.frG{padding:8px 0}.frGTop{display:flex;gap:8px;align-items:baseline}.frGTop b{font-size:14px}.frGTop small{font-weight:700;font-size:12px}
+.frBar{position:relative;height:8px;border-radius:4px;margin:20px 0 8px;background:linear-gradient(90deg,var(--dn) 0,var(--dn) var(--c1),#9ba1a6 var(--c1),#9ba1a6 var(--c2),var(--up) var(--c2),var(--up) 100%);opacity:.9}
+.frTk{position:absolute;top:-4px;width:1px;height:16px;background:var(--mut)}.frTk em{position:absolute;bottom:17px;left:50%;transform:translateX(-50%);font-style:normal;font-size:10px;color:var(--mut);white-space:nowrap}
+.frDot{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.frLg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mut)}.frLg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}.frLg b{font-family:var(--mono);color:var(--tx)}.frLg b.up{color:var(--up)}.frLg b.dn{color:var(--dn)}
+.frG.hot .frBar,.frG.cold .frBar{box-shadow:0 0 0 2px color-mix(in srgb,var(--dn) 40%,transparent)}
 .fng{padding:12px 14px}.fngTop{display:flex;justify-content:space-between;align-items:baseline}.fngTop span{font-size:12px;font-weight:600;color:var(--mut)}.fngTop small{font-weight:500;margin-left:4px}
 .fngTop b{font-family:var(--mono);font-size:22px;font-weight:700}
 .fngBar{position:relative;height:6px;border-radius:3px;margin:8px 0 6px;background:linear-gradient(90deg,#e5484d,#f5a524 30%,#9ba1a6 50%,#46a758 75%,#30a46c)}
