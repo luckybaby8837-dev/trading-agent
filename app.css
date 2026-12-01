@@ -217,8 +217,13 @@ body[data-v="vChart"] #topMain{display:none}
 .wh{padding:10px 0;border-top:1px solid var(--bd)}.wh:first-child{border-top:0;padding-top:2px}
 .whTop{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:12.5px;color:var(--mut)}.whTop>b{font-size:15px;color:var(--tx);margin-right:auto}.whTop span b{color:var(--tx);font-family:var(--mono)}
 .whTop i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}.kW{background:var(--ac)}.kA{background:#f5a524}
-.whSp{display:block;width:100%;height:64px;margin-top:8px}.whSp polyline{fill:none;stroke-width:1.8;vector-effect:non-scaling-stroke}.whSp .lW{stroke:var(--ac)}.whSp .lA{stroke:#f5a524}
-.whAx{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mut);margin:2px 0 6px}
+.whC{position:relative;margin-top:8px;touch-action:pan-y}.whC svg{display:block;max-width:100%}
+.whC .g{stroke:var(--bd);stroke-width:1}.whC .g50{stroke:var(--mut);stroke-width:1;stroke-dasharray:4 3}
+.whC text{font-family:var(--mono);font-size:10.5px;fill:var(--mut)}.whC .ya{text-anchor:end}.whC .y50{fill:var(--tx);font-weight:700}.whTip[hidden]{display:none}
+.whC path{fill:none;stroke-width:2.2;stroke-linejoin:round}.whC .lW{stroke:var(--ac)}.whC .lA{stroke:#f5a524}
+.whC .dW{fill:var(--ac)}.whC .dA{fill:#f5a524}.whC .eW{fill:var(--ac);font-weight:700;font-size:12px}.whC .eA{fill:#f5a524;font-weight:700;font-size:12px}
+.whC .hl{stroke:var(--tx);stroke-width:1;opacity:.5}
+.whTip{position:absolute;top:0;display:flex;flex-direction:column;gap:1px;padding:5px 8px;border-radius:8px;background:var(--card2);border:1px solid var(--bd);font-size:11.5px;pointer-events:none;white-space:nowrap}.whTip i{display:inline-block;width:8px;height:3px;margin-right:4px;vertical-align:middle}
 .whN{margin:6px 0 0}
 .frGs{margin-top:12px;padding-top:10px;border-top:1px solid var(--bd)}.frGh{font-size:12px;font-weight:600;color:var(--mut);margin-bottom:4px}.frGh small{font-weight:500;margin-left:4px}
 .frG{padding:8px 0}.frGTop{display:flex;gap:8px;align-items:baseline}.frGTop b{font-size:14px}.frGTop small{font-weight:700;font-size:12px}

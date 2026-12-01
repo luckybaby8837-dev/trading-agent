@@ -1562,14 +1562,45 @@
     return { w, a, dw1: df(w, agoV(d.w, 24)), da1: df(a, agoV(d.a, 24)), dw7: df(w, agoV(d.w, 168)), da7: df(a, agoV(d.a, 168)), at: d.w[d.w.length - 1].t };
   }
   const ppS = (v) => (v == null ? "—" : (v >= 0 ? "+" : "") + v.toFixed(1) + "%p");
-  function whaleSpark(c) {
-    const d = st.whale[c], W = 300, H = 64, all = [...d.w, ...d.a].map((x) => x.v);
-    let lo = Math.min(...all), hi = Math.max(...all); if (hi - lo < 4) { const mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
+  // 고래 그래프: 실제 픽셀 크기로 그림 (글자가 늘어나지 않게). 10% 눈금, 50% 균형선, 끝 값 표시, 누르면 그 시점 값
+  const md = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  function drawWhale(el) {
+    const c = el.dataset.c, d = st.whale[c]; if (!d) return;
+    const W = Math.max(260, el.clientWidth || 320), H = 150, L = 34, R = 48, T = 10, B = 20, pw = W - L - R, ph = H - T - B;
+    const vals = [...d.w, ...d.a].map((x) => x.v);
+    let lo = Math.floor((Math.min(...vals) - 3) / 10) * 10, hi = Math.ceil((Math.max(...vals) + 3) / 10) * 10;
+    lo = Math.max(0, Math.min(lo, 40)); hi = Math.min(100, Math.max(hi, 60));
     const t0 = Math.min(d.w[0].t, d.a[0].t), t1 = Math.max(d.w[d.w.length - 1].t, d.a[d.a.length - 1].t);
-    const pts = (arr) => arr.map((x) => `${((x.t - t0) / (t1 - t0 || 1) * W).toFixed(1)},${(H - 4 - (x.v - lo) / (hi - lo) * (H - 8)).toFixed(1)}`).join(" ");
-    return `<svg class="whSp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline class="lA" points="${pts(d.a)}"/><polyline class="lW" points="${pts(d.w)}"/></svg>
-      <div class="whAx"><span>${Math.round(hi)}%</span><span>30일 전 → 지금</span><span>${Math.round(lo)}%</span></div>`;
+    const X = (t) => L + (t - t0) / (t1 - t0 || 1) * pw, Y = (v) => T + (hi - v) / (hi - lo) * ph;
+    const path = (arr) => arr.map((p, k) => `${k ? "L" : "M"}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
+    let g = "";
+    for (let v = lo; v <= hi; v += 10) g += `<line x1="${L}" x2="${L + pw}" y1="${Y(v)}" y2="${Y(v)}" class="${v === 50 ? "g50" : "g"}"/><text x="${L - 6}" y="${Y(v) + 3.5}" class="ya${v === 50 ? " y50" : ""}">${v}%</text>`;
+    const xs = [t0, t0 + (t1 - t0) / 2, t1].map((t, k) => `<text x="${X(t)}" y="${H - 5}" class="xa" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">${k === 2 ? "지금" : md(t)}</text>`).join("");
+    const lw = d.w[d.w.length - 1], la = d.a[d.a.length - 1];
+    let yw = Y(lw.v), ya = Y(la.v);
+    if (Math.abs(yw - ya) < 14) { const mid = (yw + ya) / 2, up = lw.v > la.v; yw = mid + (up ? -7 : 7); ya = mid + (up ? 7 : -7); }
+    const end = `<circle cx="${X(lw.t)}" cy="${Y(lw.v)}" r="3.5" class="dW"/><circle cx="${X(la.t)}" cy="${Y(la.v)}" r="3.5" class="dA"/>
+      <text x="${L + pw + 6}" y="${yw + 4}" class="eW">${lw.v.toFixed(1)}%</text><text x="${L + pw + 6}" y="${ya + 4}" class="eA">${la.v.toFixed(1)}%</text>`;
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}${xs}<path d="${path(d.a)}" class="lA"/><path d="${path(d.w)}" class="lW"/>${end}
+      <g class="hv" style="display:none"><line y1="${T}" y2="${T + ph}" class="hl"/><circle r="4" class="dW"/><circle r="4" class="dA"/></g></svg><div class="whTip" hidden></div>`;
+    const svg = el.querySelector("svg"), hv = svg.querySelector(".hv"), tip = el.querySelector(".whTip");
+    const near = (arr, t) => arr.reduce((b, p) => (Math.abs(p.t - t) < Math.abs(b.t - t) ? p : b), arr[0]);
+    const show = (ev) => {
+      const r = svg.getBoundingClientRect(), x = Math.max(L, Math.min(L + pw, ev.clientX - r.left)), t = t0 + (x - L) / pw * (t1 - t0);
+      const pw_ = near(d.w, t), pa = near(d.a, t), xx = X(pw_.t);
+      hv.style.display = ""; hv.querySelector("line").setAttribute("x1", xx); hv.querySelector("line").setAttribute("x2", xx);
+      const [c1, c2] = hv.querySelectorAll("circle"); c1.setAttribute("cx", xx); c1.setAttribute("cy", Y(pw_.v)); c2.setAttribute("cx", X(pa.t)); c2.setAttribute("cy", Y(pa.v));
+      const dt = new Date(pw_.t);
+      tip.hidden = false;
+      tip.innerHTML = `<b>${md(pw_.t)} ${String(dt.getHours()).padStart(2, "0")}시</b><span><i class="kW"></i>고래 ${pw_.v.toFixed(1)}%</span><span><i class="kA"></i>전체 ${pa.v.toFixed(1)}%</span>`;
+      tip.style.left = Math.min(W - tip.offsetWidth - 2, Math.max(2, xx - tip.offsetWidth / 2)) + "px";
+    };
+    const hide = () => { hv.style.display = "none"; tip.hidden = true; };
+    svg.addEventListener("pointerdown", show); svg.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) show(e); });
+    svg.addEventListener("pointerleave", hide); svg.addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") setTimeout(hide, 1500); });
   }
+  let whRz = 0;
+  addEventListener("resize", () => { clearTimeout(whRz); whRz = setTimeout(() => { if ($("vMarket").classList.contains("on")) document.querySelectorAll(".whC").forEach(drawWhale); }, 200); });
   function whaleNote(s) {
     const gap = s.w - s.a;
     const base = `고래 롱 비중이 전체보다 ${Math.abs(gap).toFixed(1)}%p ${gap >= 0 ? "높아요" : "낮아요"}`;
@@ -1588,11 +1619,12 @@
       const s = whaleSum(c);
       if (!s) return `<div class="wh"><b>${c}</b> <span class="mut sm">불러오는 중…</span></div>`;
       return `<div class="wh"><div class="whTop"><b>${c}</b><span><i class="kW"></i>고래(${okx ? "상위 5%" : "상위 20%"}) 롱 <b>${s.w.toFixed(1)}%</b></span><span><i class="kA"></i>전체 롱 <b>${s.a.toFixed(1)}%</b></span></div>
-        ${whaleSpark(c)}
+        <div class="whC" data-c="${c}"></div>
         <table class="dst"><tr><th>롱 비중 변화</th><th>24시간</th><th>7일</th></tr>
           <tr><td>고래</td><td>${ppS(s.dw1)}</td><td>${ppS(s.dw7)}</td></tr><tr><td>전체</td><td>${ppS(s.da1)}</td><td>${ppS(s.da7)}</td></tr></table>
         <p class="mut sm whN">${whaleNote(s)}</p></div>`;
     }).join("");
+    box.querySelectorAll(".whC").forEach(drawWhale);
   }
   const whaleText = (c) => { const s = whaleSum(c); return s ? `고래 vs 개미(${st.whaleSrc === "binance" ? "바이낸스" : "OKX"} 선물 롱 비중): 고래(${whaleWho()} 포지션) ${s.w.toFixed(1)}% (24시간 ${ppS(s.dw1)}, 7일 ${ppS(s.dw7)}) · 전체 계좌 ${s.a.toFixed(1)}% (24시간 ${ppS(s.da1)}, 7일 ${ppS(s.da7)})` : "고래 vs 개미: 못 불러옴"; };
   // 펀딩비 막대 (공포지수처럼): −0.03% ~ +0.05% 범위, 과열 기준선과 기본값(+0.01%) 표시, 3곳 값을 점으로
