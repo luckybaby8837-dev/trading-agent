@@ -415,6 +415,14 @@
     return !!from && (t.closeDate || t.date) >= from;
   };
   const realPnl = (t) => (shadowed(t) ? null : t.pnl ?? tradePnl(t));
+  // 손익 날짜: 오전 9시 마감 (09:00 전에 청산한 매매는 전날 손익). 2026-12-01 사용자 요청
+  const DAY_CUT = "09:00";
+  const prevDay = (d) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() - 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  const pnlDay = (t) => {
+    const d = t.closeDate || t.date || "", tm = t.closeTime || (t.src === "upbit" && t.date === t.closeDate ? t.time : "") || "";
+    return d && tm && tm < DAY_CUT ? prevDay(d) : d;
+  };
+  const tradeDay = () => (nowHM() < DAY_CUT ? prevDay(today()) : today());
   // 본절: 수수료를 뺀 손익이 진입 금액(진입가 × 수량)의 ±0.2% 안이면 본절 (2026-11-27 사용자 기준). 승률 계산에서는 뺌
   const BE_PCT = 0.2;
   const beBy = (p, base) => p != null && base > 0 && Math.abs(p) <= base * BE_PCT / 100;
@@ -442,7 +450,7 @@
     return s + "$" + (a >= 1e4 ? Math.round(a / 1e3) + "k" : a >= 1e3 ? (a / 1e3).toFixed(1) + "k" : Math.round(a));
   };
   function renderCalendar(box) {
-    const dOf = (t) => t.closeDate || t.date || "", td = today();
+    const dOf = pnlDay, td = tradeDay();
     const [y, mo] = calM.split("-").map(Number), first = new Date(y, mo - 1, 1), nDays = new Date(y, mo, 0).getDate();
     const live = st.trades.filter((t) => !shadowed(t));
     const closedOn = (d) => live.filter((t) => t.status === "closed" && dOf(t) === d);
@@ -476,7 +484,7 @@
   }
   // 달력에서 고른 날의 매매 (종료·진입·보유 중)
   function dayDetail(sel) {
-    const dOf = (t) => t.closeDate || t.date || "", td = today();
+    const dOf = pnlDay, td = tradeDay();
     const heldOn = (d) => st.trades.filter((t) => !shadowed(t) && t.date && t.date <= d && (t.status === "open" ? d <= td : d <= dOf(t)) && !(t.status === "closed" && t.date === dOf(t)));
     let detail = "";
     {
@@ -504,7 +512,7 @@
     const closed = st.trades.filter((t) => t.status === "closed");
     if (trFilter !== "closed" && open.length) out.push(`<div class="tgroup"><div class="tmon static"><b>진행 중</b><span>${open.length}건</span></div>${open.map(tradeLine).join("")}</div>`);
     if (trFilter !== "open") {
-      const dOf = (t) => t.closeDate || t.date || "";
+      const dOf = pnlDay;
       const sorted = closed.slice().sort((a, b) => (dOf(b) + (b.time || "")).localeCompare(dOf(a) + (a.time || "")));
       const months = [...new Set(sorted.map((t) => dOf(t).slice(0, 7)))];
       for (const m of months) {
@@ -777,7 +785,7 @@
     ["cEx", "cFee"].forEach((i) => $(i).addEventListener("input", calc));
     $("cSave").onclick = async () => {
       const ex = +$("cEx").value; if (!ex) { toast("청산가를 넣어 주세요"); return; }
-      Object.assign(t, { status: "closed", exit: ex, closeDate: today(), fee: +$("cFee").value || 0, hit, lesson: $("cLes").value.trim() });
+      Object.assign(t, { status: "closed", exit: ex, closeDate: today(), closeTime: nowHM(), fee: +$("cFee").value || 0, hit, lesson: $("cLes").value.trim() });
       t.pnl = tradePnl(t);
       const m = getMood(); if (m.length) t.closeMood = m;
       if ($("cSnap").checked && t.coin === st.coin) t.imgRes = (await chartShot()) || t.imgRes || null;
@@ -931,7 +939,7 @@
   seg($("pnlSeg"), [["이번 달", "month"], ["지난달", "prev"], ["올해", "year"], ["전체", "all"]], pnlRange, (v) => { pnlRange = v; renderAcct(); });
   function inRange(d) {
     if (!d) return false;
-    const n = new Date(), y = n.getFullYear(), m = n.getMonth() + 1, ym = (yy, mm) => `${yy}-${String(mm).padStart(2, "0")}`;
+    const [y, m] = tradeDay().split("-").map(Number), ym = (yy, mm) => `${yy}-${String(mm).padStart(2, "0")}`;
     if (pnlRange === "month") return d.startsWith(ym(y, m));
     if (pnlRange === "prev") return d.startsWith(m === 1 ? ym(y - 1, 12) : ym(y, m - 1));
     if (pnlRange === "year") return d.startsWith(String(y));
@@ -948,7 +956,7 @@
       const up = st.upbit[c], p = price(c), k = kimp(c);
       return `<tr><td><b>${c}</b></td><td>${up ? krw(up.price) : "—"}</td><td>${p && st.fx ? krw(p * st.fx.rate) : "—"}</td><td class="${sgn(k || 0)}">${k == null ? "—" : pctS(k)}</td></tr>`;
     }).join("")}</table>`;
-    const closed = st.trades.filter((t) => t.status === "closed" && inRange(t.closeDate || t.date) && !shadowed(t));
+    const closed = st.trades.filter((t) => t.status === "closed" && inRange(pnlDay(t)) && !shadowed(t));
     const sum = (v) => closed.filter((t) => t.venue === v).reduce((a, t) => a + (realPnl(t) ?? 0), 0);
     const by = sum("bybit"), ub = sum("upbit"), tot = (toKrw(by, "USD") ?? 0) + ub;
     const wins = closed.filter(isWin).length, bes = closed.filter(isBE).length, dec = closed.filter((t) => isWin(t) || isLoss(t)).length;
@@ -1003,7 +1011,7 @@
   }
   function renderHero() {
     const closed = st.trades.filter((t) => t.status === "closed");
-    const mPl = sumPnl(closed.filter((t) => (t.closeDate || t.date || "").startsWith(ymNow()))), pl = sumPnl(closed);
+    const mPl = sumPnl(closed.filter((t) => pnlDay(t).startsWith(tradeDay().slice(0, 7)))), pl = sumPnl(closed);
     let un = 0, unB = 0, unU = 0;
     for (const t of st.trades.filter((x) => x.status === "open")) { const lp = livePrice(t), p = lp ? tradePnl(t, lp) : null, c = p == null ? null : conv(p, curOf(t)); if (c != null) { un += c; if (t.venue === "upbit") unU += c; else unB += c; } }
     const ubAuto = upbitEquity();
@@ -1186,7 +1194,7 @@
     for (const t of st.trades.filter((x) => x.status === "closed")) {
       const p = realPnl(t); if (p == null) continue;
       const k = toKRWr(p, curOf(t), t.rate); if (k == null) { ok = false; continue; }
-      ev.push({ d: t.closeDate || t.date || "", t: "pl", v: k });
+      ev.push({ d: pnlDay(t), t: "pl", v: k });
     }
     for (const c of st.cash) {
       if (cashOff(c)) continue; // 바이비트↔업비트처럼 내 거래소끼리 옮긴 돈, 자동 기록과 겹친 노트 기록은 출금이 아님
@@ -1348,7 +1356,7 @@
       let base = 0; for (const x of e.list) { const u = usdOf((x.en || 0) * (x.qty || 0), curOf(x)); if (u) base += u; }
       e.be = e.closed && beBy(e.pl, base); e.win = e.pl > 0 && !e.be; e.loss = e.pl < 0 && !e.be;
       const cts = e.list.map(closeTs).filter(Boolean); e.cts = cts.length ? Math.max(...cts) : null;
-      e.cd = e.list.map((x) => x.closeDate || x.date).sort().pop();
+      e.cd = e.list.map(pnlDay).sort().pop();
     }
     return [...m.values()];
   }
@@ -1425,8 +1433,8 @@
   const futEq = () => { const a = bybitEquity(); if (a && a.v) return a.v; const m = +mget("asBybit"); return m > 0 ? m : null; };
   const isFut = (t) => t.venue !== "upbit" && t.side !== "buy";
   function todayFutPnl() {
-    let v = 0; const td = today();
-    for (const t of st.trades) if (t.status === "closed" && isFut(t) && !shadowed(t) && (t.closeDate || t.date) === td) { const p = realPnl(t); if (p != null) v += p; }
+    let v = 0; const td = tradeDay();
+    for (const t of st.trades) if (t.status === "closed" && isFut(t) && !shadowed(t) && pnlDay(t) === td) { const p = realPnl(t); if (p != null) v += p; }
     return v;
   }
   const liqEst = (side, en, lev) => (lev > 0 && en ? (side === "long" ? en * (1 - 1 / lev + 0.005) : en * (1 + 1 / lev - 0.005)) : null);
@@ -1454,7 +1462,7 @@
     return out;
   }
   function weekStats(n = 7) {
-    const from = daysAgo(n - 1), cl = st.trades.filter((t) => t.status === "closed" && (t.closeDate || t.date) >= from);
+    const from = daysAgo(n - 1), cl = st.trades.filter((t) => t.status === "closed" && pnlDay(t) >= from);
     let pl = 0, wins = 0, loss = 0, be = 0, ok = true;
     for (const t of cl) { const p = pnlOf(t); if (p == null) continue; if (isBE(t)) be++; else if (p > 0) wins++; else if (p < 0) loss++; const u = usdOf(p, curOf(t)); if (u == null) ok = false; else pl += u; }
     const opened = st.trades.filter((t) => t.date >= from);

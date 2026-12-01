@@ -103,7 +103,7 @@ const Upbit = (() => {
         if (kst(o.created_at)[0] < FROM) continue;
         const [d, tm] = kst(o.created_at), id = "ub_" + o.uuid, old = byId.get(id), posRec = byId.get("ubpos_" + coin);
         const rec = { id, src: "upbit", venue: "upbit", coin, side: "buy", status: "closed", en: Math.round(avg * 100) / 100, exit: Math.round(funds / vol * 100) / 100, qty: vol,
-          pnl: Math.round(funds - fee - avg * vol), fee: Math.round(fee), closeDate: d, approx };
+          pnl: Math.round(funds - fee - avg * vol), fee: Math.round(fee), closeDate: d, closeTime: tm, approx };
         if (!old) {
           Object.assign(rec, { date: d, time: tm, basis: [], mood: [], why: "", hit: "" });
           if (posRec) { for (const f of USER_FIELDS) if (posRec[f] != null && posRec[f] !== "") rec[f] = posRec[f]; rec.date = posRec.date; rec.time = posRec.time; }
