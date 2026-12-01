@@ -213,6 +213,7 @@ body[data-v="vChart"] #topMain{display:none}
 .chk span{flex:1;min-width:0}
 #taRange{margin-top:4px}
 .news{padding:4px 14px}
+.fr3{margin-top:10px}.fr3 tr.frHit td{background:color-mix(in srgb,var(--dn) 12%,transparent)}.fr3 small{font-weight:700}
 .fng{padding:12px 14px}.fngTop{display:flex;justify-content:space-between;align-items:baseline}.fngTop span{font-size:12px;font-weight:600;color:var(--mut)}.fngTop small{font-weight:500;margin-left:4px}
 .fngTop b{font-family:var(--mono);font-size:22px;font-weight:700}
 .fngBar{position:relative;height:6px;border-radius:3px;margin:8px 0 6px;background:linear-gradient(90deg,#e5484d,#f5a524 30%,#9ba1a6 50%,#46a758 75%,#30a46c)}

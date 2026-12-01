@@ -1128,9 +1128,13 @@
     const f = st.fng; if (!f || f.v > 5) return;
     const day = today(); if (Store.pref.get("fngAlarm", "") === day) return;
     Store.pref.set("fngAlarm", day);
+    notifyMe(`공포·탐욕 지수 ${f.v}`, "5 이하 · 아주 드문 극단 공포 구간이에요", "fng");
+  }
+  // 진동 + 폰 알림 (앱이 열려 있을 때, 알림은 허락했을 때만)
+  function notifyMe(title, body, tag) {
     try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch {}
     if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker)
-      navigator.serviceWorker.ready.then((r) => r.showNotification(`공포·탐욕 지수 ${f.v}`, { body: "5 이하 · 아주 드문 극단 공포 구간이에요", icon: "icon-192.png", tag: "fng" })).catch(() => {});
+      navigator.serviceWorker.ready.then((r) => r.showNotification(title, { body, icon: "icon-192.png", tag })).catch(() => {});
   }
   function renderRules() { const r = rulesText(), b = $("hRules"); b.hidden = !r; b.innerHTML = r ? `<div class="rulesT"><b>내 매매 규칙</b>${esc(r)}</div>` : ""; }
   let hT = 0;
@@ -1490,16 +1494,51 @@
   }
   const frS = (v) => (v == null ? "—" : (v * 100 >= 0 ? "+" : "") + (v * 100).toFixed(4) + "%");
   const bigUsd = (v) => (v >= 1e9 ? "$" + (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? "$" + (v / 1e6).toFixed(0) + "M" : usd(v, 0));
-  const FR = { hot: 0.0003, cold: -0.0001 };
+  // 펀딩비 3곳 비교 (바이낸스·바이비트·비트겟). 3곳이 모두 같은 방향으로 과열되면 알람 (2026-12-01 사용자 요청)
+  // 기준 (8시간마다 정산, 평소 +0.01%): +0.05% 이상 = 롱 과열, −0.03% 이하 = 숏 과열
+  const FR = { hot: 0.0005, cold: -0.0003 };
+  const FR_EX = [["bn", "바이낸스"], ["by", "바이비트"], ["bg", "비트겟"]];
+  st.fr3 = {};
+  async function loadFr3() {
+    const get = async (u, f) => { try { const v = f(await (await fetch(u)).json()); if (Number.isFinite(v)) return v; } catch {} return null; };
+    await Promise.all(Market.COINS.map(async (c) => {
+      const o = (st.fr3[c] = st.fr3[c] || {});
+      const [bn, bg] = await Promise.all([
+        get(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${c}USDT`, (j) => +j.lastFundingRate),
+        get(`https://api.bitget.com/api/v2/mix/market/current-fund-rate?symbol=${c}USDT&productType=usdt-futures`, (j) => +j.data[0].fundingRate),
+      ]);
+      if (bn != null) o.bn = bn;
+      if (bg != null) o.bg = bg;
+    }));
+    frAlarm();
+  }
+  const fr3Of = (c) => { const o = st.fr3[c] || {}, by = st.tick[c] && st.tick[c].fr; return { bn: o.bn, by, bg: o.bg }; };
+  // 3곳 값이 다 있고, 3곳 모두 같은 쪽 기준을 넘었을 때만
+  function frState(c) {
+    const f = fr3Of(c), vs = [f.bn, f.by, f.bg];
+    if (vs.some((v) => v == null)) return null;
+    if (vs.every((v) => v >= FR.hot)) return "hot";
+    if (vs.every((v) => v <= FR.cold)) return "cold";
+    return null;
+  }
+  const frList = (c) => { const f = fr3Of(c); return FR_EX.map(([k, n]) => `${n} ${frS(f[k])}`).join(", "); };
   function trendNews() {
     const out = [];
     for (const c of Market.COINS) {
-      const fr = st.tick[c] && st.tick[c].fr;
-      if (fr == null) continue;
-      if (fr >= FR.hot) out.push({ lv: "warn", text: `${c} 펀딩비 ${frS(fr)} · 롱 과열` });
-      else if (fr <= FR.cold) out.push({ lv: "warn", text: `${c} 펀딩비 ${frS(fr)} · 숏 과열` });
+      const s = frState(c);
+      if (s) out.push({ lv: "warn", text: `${c} 펀딩비 3곳 모두 ${s === "hot" ? "롱 과열" : "숏 과열"} (${frList(c)})` });
     }
     return out;
+  }
+  // 같은 코인·같은 방향은 하루 한 번만 울림
+  function frAlarm() {
+    for (const c of Market.COINS) {
+      const s = frState(c); if (!s) continue;
+      const k = `frAlarm_${c}_${s}`, day = today();
+      if (Store.pref.get(k, "") === day) continue;
+      Store.pref.set(k, day);
+      notifyMe(`${c} 펀딩비 ${s === "hot" ? "롱 과열" : "숏 과열"}`, `3곳 모두 같은 방향 · ${frList(c)}`, k);
+    }
   }
 
   const TEAMS = [
@@ -1584,14 +1623,22 @@
 
   async function renderTTrend() {
     const draw = () => {
-      $("ttBody").innerHTML = `<table><tr><th>종목</th><th>24시간</th><th>펀딩비</th><th>미결제약정</th><th>롱 : 숏</th></tr>${Market.COINS.map((c) => {
+      const frC = (v) => (v == null ? "" : v >= FR.hot ? "up" : v <= FR.cold ? "dn" : "");
+      $("ttBody").innerHTML = `<table><tr><th>종목</th><th>24시간</th><th>미결제약정</th><th>롱 : 숏</th></tr>${Market.COINS.map((c) => {
         const t = st.tick[c] || {}, l = lsr[c];
-        return `<tr><td><b>${c}</b></td><td class="${sgn(t.chg || 0)}">${t.chg != null ? pctS(t.chg) : "—"}</td><td class="${t.fr >= FR.hot ? "up" : t.fr <= FR.cold ? "dn" : ""}">${frS(t.fr)}</td><td>${t.oi ? bigUsd(t.oi) : "—"}</td><td>${l ? `${(l.buy * 100).toFixed(0)} : ${(l.sell * 100).toFixed(0)}` : "—"}</td></tr>`;
+        return `<tr><td><b>${c}</b></td><td class="${sgn(t.chg || 0)}">${t.chg != null ? pctS(t.chg) : "—"}</td><td>${t.oi ? bigUsd(t.oi) : "—"}</td><td>${l ? `${(l.buy * 100).toFixed(0)} : ${(l.sell * 100).toFixed(0)}` : "—"}</td></tr>`;
+      }).join("")}</table>
+      <table class="fr3"><tr><th>펀딩비</th>${FR_EX.map(([, n]) => `<th>${n}</th>`).join("")}</tr>${Market.COINS.map((c) => {
+        const f = fr3Of(c), s = frState(c);
+        return `<tr class="${s ? "frHit" : ""}"><td><b>${c}</b>${s ? ` <small class="${s === "hot" ? "up" : "dn"}">${s === "hot" ? "롱 과열" : "숏 과열"}</small>` : ""}</td>${FR_EX.map(([k]) => `<td class="${frC(f[k])}">${frS(f[k])}</td>`).join("")}</tr>`;
       }).join("")}</table>`;
-      const n = trendNews();
-      $("ttNote").textContent = n.length ? n.map((x) => x.text).join(" · ") : `펀딩비 ${frS(FR.hot)} 이상이면 롱 과열, ${frS(FR.cold)} 이하면 숏 과열로 표시해요.`;
+      const n = trendNews(), perm = "Notification" in window && Notification.permission === "default";
+      $("ttNote").innerHTML = (n.length ? `<b class="dn">${esc(n.map((x) => x.text).join(" · "))}</b><br>` : "")
+        + `3곳이 모두 ${frS(FR.hot)} 이상이면 롱 과열, 모두 ${frS(FR.cold)} 이하면 숏 과열 알람이 와요. (앱이 열려 있을 때, 하루 한 번)`
+        + (perm ? ` <button class="sm" id="frPerm">폰 알림 켜기</button>` : "");
+      const pb = $("frPerm"); if (pb) pb.onclick = () => Notification.requestPermission().then(draw);
     };
-    draw(); await loadLsr(); draw();
+    draw(); await Promise.all([loadLsr(), loadFr3()]); draw();
   }
   async function trendText() {
     await loadLsr();
@@ -1599,7 +1646,7 @@
       "부탁: 매수/매도 지시 말고, 큰 흐름(주봉·일봉)과 시장 분위기(과열/공포 신호)를 정리해 주세요. 제 방식은 4시간봉 이상 스윙, 큰 추세 매매예요.", ""];
     for (const c of Market.COINS) {
       const t = st.tick[c] || {}, l = lsr[c], k = kimp(c);
-      lines.push(`[${c}USDT] 현재 ${price(c) ? Chart.fmtP(price(c)) : "—"} · 24시간 ${t.chg != null ? pctS(t.chg) : "—"} · 펀딩비 ${frS(t.fr)} · 미결제약정 ${t.oi ? bigUsd(t.oi) : "—"} · 롱:숏(계정 비율) ${l ? `${(l.buy * 100).toFixed(1)}:${(l.sell * 100).toFixed(1)}` : "—"} · 김프 ${k == null ? "—" : pctS(k)}`);
+      lines.push(`[${c}USDT] 현재 ${price(c) ? Chart.fmtP(price(c)) : "—"} · 24시간 ${t.chg != null ? pctS(t.chg) : "—"} · 펀딩비(8시간) ${frList(c)} · 미결제약정 ${t.oi ? bigUsd(t.oi) : "—"} · 롱:숏(계정 비율) ${l ? `${(l.buy * 100).toFixed(1)}:${(l.sell * 100).toFixed(1)}` : "—"} · 김프 ${k == null ? "—" : pctS(k)}`);
       for (const [tf, n] of [["1w", 12], ["1d", 30]]) {
         try {
           const b = await Market.klines(c, tf, n);
@@ -1995,6 +2042,7 @@
     renderHome();
     loadFx(); setInterval(loadFx, 6 * 3600e3);
     loadFng(); setInterval(loadFng, 15 * 60e3);
+    loadFr3(); setInterval(loadFr3, 5 * 60e3);
     pollUpbit(); setInterval(pollUpbit, 4000);
     await loadChart();
     setInterval(() => { if (document.hidden) return; if ($("vTrade").classList.contains("on")) renderTrades(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vHome").classList.contains("on")) { renderOpen(); renderNews(); } if ($("vTeam").classList.contains("on")) renderTeamList(); if ($("vTRisk").classList.contains("on")) renderRiskLive(); if ($("vTMind").classList.contains("on")) { renderMindNow(); renderTilt(); } }, 3000);
