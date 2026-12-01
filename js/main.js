@@ -1528,6 +1528,55 @@
     return null;
   }
   const frList = (c) => { const f = fr3Of(c); return FR_EX.map(([k, n]) => `${n} ${frS(f[k])}`).join(", "); };
+  // 고래 vs 개미: 바이낸스 선물 상위 20% 계좌의 포지션 롱 비중 vs 전체 계좌 롱 비중 (4시간 단위 30일). 2026-12-01 사용자 요청
+  st.whale = {};
+  let whaleAt = 0;
+  async function loadWhale() {
+    if (Date.now() - whaleAt < 10 * 60e3) return;
+    whaleAt = Date.now();
+    const g = async (k, c) => (await (await fetch(`https://fapi.binance.com/futures/data/${k}?symbol=${c}USDT&period=4h&limit=180`)).json()).map((x) => ({ t: +x.timestamp, v: +x.longAccount * 100 }));
+    await Promise.all(Market.COINS.map(async (c) => {
+      try {
+        const [w, a] = await Promise.all([g("topLongShortPositionRatio", c), g("globalLongShortAccountRatio", c)]);
+        if (w.length && a.length) st.whale[c] = { w, a };
+      } catch { whaleAt = 0; }
+    }));
+  }
+  const agoV = (arr, h) => { const t = arr[arr.length - 1].t - h * 3600e3; let b = null; for (const x of arr) if (x.t <= t) b = x; return b ? b.v : null; };
+  function whaleSum(c) {
+    const d = st.whale[c]; if (!d) return null;
+    const w = d.w[d.w.length - 1].v, a = d.a[d.a.length - 1].v, df = (now, old) => (old == null ? null : now - old);
+    return { w, a, dw1: df(w, agoV(d.w, 24)), da1: df(a, agoV(d.a, 24)), dw7: df(w, agoV(d.w, 168)), da7: df(a, agoV(d.a, 168)), at: d.w[d.w.length - 1].t };
+  }
+  const ppS = (v) => (v == null ? "—" : (v >= 0 ? "+" : "") + v.toFixed(1) + "%p");
+  function whaleSpark(c) {
+    const d = st.whale[c], W = 300, H = 64, all = [...d.w, ...d.a].map((x) => x.v);
+    let lo = Math.min(...all), hi = Math.max(...all); if (hi - lo < 4) { const mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
+    const t0 = Math.min(d.w[0].t, d.a[0].t), t1 = Math.max(d.w[d.w.length - 1].t, d.a[d.a.length - 1].t);
+    const pts = (arr) => arr.map((x) => `${((x.t - t0) / (t1 - t0 || 1) * W).toFixed(1)},${(H - 4 - (x.v - lo) / (hi - lo) * (H - 8)).toFixed(1)}`).join(" ");
+    return `<svg class="whSp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline class="lA" points="${pts(d.a)}"/><polyline class="lW" points="${pts(d.w)}"/></svg>
+      <div class="whAx"><span>${Math.round(hi)}%</span><span>30일 전 → 지금</span><span>${Math.round(lo)}%</span></div>`;
+  }
+  function whaleNote(s) {
+    const gap = s.w - s.a;
+    const base = `고래 롱 비중이 전체보다 ${Math.abs(gap).toFixed(1)}%p ${gap >= 0 ? "높아요" : "낮아요"}`;
+    if (s.dw7 != null && s.da7 != null && Math.abs(s.dw7) >= 1 && Math.abs(s.da7) >= 1 && Math.sign(s.dw7) !== Math.sign(s.da7))
+      return `${base} · 7일 동안 고래는 롱 ${s.dw7 > 0 ? "늘리고" : "줄이고"}, 전체는 롱 ${s.da7 > 0 ? "늘리는" : "줄이는"} 중 (서로 반대)`;
+    return base;
+  }
+  function renderWhale() {
+    const box = $("whBody"); if (!box) return;
+    box.innerHTML = Market.COINS.map((c) => {
+      const s = whaleSum(c);
+      if (!s) return `<div class="wh"><b>${c}</b> <span class="mut sm">불러오는 중…</span></div>`;
+      return `<div class="wh"><div class="whTop"><b>${c}</b><span><i class="kW"></i>고래 롱 <b>${s.w.toFixed(1)}%</b></span><span><i class="kA"></i>전체 롱 <b>${s.a.toFixed(1)}%</b></span></div>
+        ${whaleSpark(c)}
+        <table class="dst"><tr><th>롱 비중 변화</th><th>24시간</th><th>7일</th></tr>
+          <tr><td>고래</td><td>${ppS(s.dw1)}</td><td>${ppS(s.dw7)}</td></tr><tr><td>전체</td><td>${ppS(s.da1)}</td><td>${ppS(s.da7)}</td></tr></table>
+        <p class="mut sm whN">${whaleNote(s)}</p></div>`;
+    }).join("");
+  }
+  const whaleText = (c) => { const s = whaleSum(c); return s ? `고래 vs 개미(바이낸스 선물 롱 비중): 고래(상위 20% 포지션) ${s.w.toFixed(1)}% (24시간 ${ppS(s.dw1)}, 7일 ${ppS(s.dw7)}) · 전체 계좌 ${s.a.toFixed(1)}% (24시간 ${ppS(s.da1)}, 7일 ${ppS(s.da7)})` : "고래 vs 개미: 못 불러옴"; };
   function trendNews() {
     const out = [];
     for (const c of Market.COINS) {
@@ -1647,12 +1696,13 @@
     draw(); await Promise.all([loadLsr(), loadFr3()]); draw();
   }
   async function trendText() {
-    await loadLsr();
+    await Promise.all([loadLsr(), loadWhale()]);
     const lines = [`트렌드팀 자료 · 기준 ${new Date().toLocaleString("ko-KR")}`,
       "부탁: 매수/매도 지시 말고, 큰 흐름(주봉·일봉)과 시장 분위기(과열/공포 신호)를 정리해 주세요. 제 방식은 4시간봉 이상 스윙, 큰 추세 매매예요.", ""];
     for (const c of Market.COINS) {
       const t = st.tick[c] || {}, l = lsr[c], k = kimp(c);
       lines.push(`[${c}USDT] 현재 ${price(c) ? Chart.fmtP(price(c)) : "—"} · 24시간 ${t.chg != null ? pctS(t.chg) : "—"} · 펀딩비(8시간) ${frList(c)} · 미결제약정 ${t.oi ? bigUsd(t.oi) : "—"} · 롱:숏(계정 비율) ${l ? `${(l.buy * 100).toFixed(1)}:${(l.sell * 100).toFixed(1)}` : "—"} · 김프 ${k == null ? "—" : pctS(k)}`);
+      lines.push(whaleText(c));
       for (const [tf, n] of [["1w", 12], ["1d", 30]]) {
         try {
           const b = await Market.klines(c, tf, n);
@@ -1797,7 +1847,7 @@
         ${j.no.map((x) => `<div class="chk warn"><i>!</i><span>${esc(x)}</span></div>`).join("")}</div>`;
     }).join("") : `<div class="empty">진행 중인 선물 포지션이 없어요.</div>`;
   }
-  function renderMarket() { renderFng(); renderKp(); renderTTrend(); renderEvents(); }
+  function renderMarket() { renderFng(); renderKp(); renderTTrend(); renderEvents(); renderWhale(); loadWhale().then(renderWhale); }
   function renderRisk() {
     const c = riskCfg();
     $("rkCPer").value = c.per; $("rkCDay").value = c.day; $("rkCLev").value = c.lev;

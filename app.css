@@ -214,6 +214,12 @@ body[data-v="vChart"] #topMain{display:none}
 #taRange{margin-top:4px}
 .news{padding:4px 14px}
 .fr3{margin-top:10px}.fr3 tr.frHit td{background:color-mix(in srgb,var(--dn) 12%,transparent)}.fr3 small{font-weight:700}
+.wh{padding:10px 0;border-top:1px solid var(--bd)}.wh:first-child{border-top:0;padding-top:2px}
+.whTop{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:12.5px;color:var(--mut)}.whTop>b{font-size:15px;color:var(--tx);margin-right:auto}.whTop span b{color:var(--tx);font-family:var(--mono)}
+.whTop i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}.kW{background:var(--ac)}.kA{background:#f5a524}
+.whSp{display:block;width:100%;height:64px;margin-top:8px}.whSp polyline{fill:none;stroke-width:1.8;vector-effect:non-scaling-stroke}.whSp .lW{stroke:var(--ac)}.whSp .lA{stroke:#f5a524}
+.whAx{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mut);margin:2px 0 6px}
+.whN{margin:6px 0 0}
 .fng{padding:12px 14px}.fngTop{display:flex;justify-content:space-between;align-items:baseline}.fngTop span{font-size:12px;font-weight:600;color:var(--mut)}.fngTop small{font-weight:500;margin-left:4px}
 .fngTop b{font-family:var(--mono);font-size:22px;font-weight:700}
 .fngBar{position:relative;height:6px;border-radius:3px;margin:8px 0 6px;background:linear-gradient(90deg,#e5484d,#f5a524 30%,#9ba1a6 50%,#46a758 75%,#30a46c)}
