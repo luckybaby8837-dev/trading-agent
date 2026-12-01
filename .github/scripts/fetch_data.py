@@ -1,0 +1,51 @@
+# 앱이 브라우저에서 바로 못 받는 시장 자료를 받아 out/ 에 JSON 으로 저장 (GitHub Actions 가 1시간마다 실행)
+# - fng.json: 코인마켓캡 공포·탐욕 지수
+# - okx.json: OKX 상위 5% 트레이더(포지션 규모 기준) 롱:숏 포지션 비율, 전체 계좌 롱:숏 비율 (4시간 단위 약 30일)
+import json, os, time, urllib.request
+
+def get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+os.makedirs("out", exist_ok=True)
+now = int(time.time())
+ok = 0
+
+try:
+    d = get(f"https://api.coinmarketcap.com/data-api/v3/fear-greed/chart?start={now - 86400 * 8}&end={now}")["data"]["dataList"]
+    d = [{"v": int(x["score"]), "t": int(x["timestamp"])} for x in d]
+    assert d
+    json.dump({"src": "coinmarketcap", "v": d[-1]["v"], "t": d[-1]["t"], "list": d[-8:], "at": now}, open("out/fng.json", "w"))
+    ok += 1
+except Exception as e:
+    print("fng 실패", e)
+
+def okx(path, inst, pages=2):
+    rows, end = {}, ""
+    for _ in range(pages):
+        j = get(f"https://www.okx.com/api/v5/rubik/stat/contracts/{path}?instId={inst}&period=4H&limit=100{'&end=' + end if end else ''}")
+        data = j.get("data") or []
+        if not data:
+            break
+        for ts, r in data:
+            r = float(r)
+            rows[int(ts)] = round(r / (1 + r) * 100, 2)  # 롱:숏 비율 → 롱 %
+        end = str(min(int(x[0]) for x in data))
+        time.sleep(0.5)
+    return [{"t": t, "v": rows[t]} for t in sorted(rows)][-180:]
+
+try:
+    out = {"src": "okx", "at": now}
+    for c in ["BTC", "ETH"]:
+        inst = f"{c}-USDT-SWAP"
+        out[c] = {"top": okx("long-short-position-ratio-contract-top-trader", inst), "all": okx("long-short-account-ratio-contract", inst)}
+        assert out[c]["top"] and out[c]["all"]
+    json.dump(out, open("out/okx.json", "w"))
+    ok += 1
+except Exception as e:
+    print("okx 실패", e)
+
+print("저장", os.listdir("out"))
+if not ok:
+    raise SystemExit(1)
