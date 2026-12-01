@@ -123,15 +123,30 @@ const Upbit = (() => {
       for (const t of all) if (t.id.startsWith("ubpos_") && !live.has(t.id)) { await Store.del("trades", t.id); n++; }
       // 원화 입금·출금
       const cash = new Map((await Store.all("cash")).map((c) => [c.id, c]));
+      // 업비트 안에서 들어온 작은 원화(이자)는 달마다 한 줄로 묶음
+      const ints = {}, intIds = new Set(), putCash = async (rec) => {
+        const old = cash.get(rec.id);
+        if (!old) { await Store.put("cash", rec); n++; } else if (!same(Object.assign({}, old, rec), old)) { await Store.put("cash", Object.assign(old, rec)); n++; }
+      };
       for (const [kind, list] of [["in", await cashList("deposits")], ["out", await cashList("withdraws")]]) {
         for (const x of list) {
+          if (kind === "in" && x.transaction_type === "internal") {
+            intIds.add("ub_d_" + x.uuid);
+            const [d] = kst(x.done_at || x.created_at); if (d < FROM) continue;
+            const m = d.slice(0, 7), g = (ints[m] = ints[m] || { amount: 0, cnt: 0, date: d });
+            g.amount += +x.amount; g.cnt++; if (d > g.date) g.date = d;
+            continue;
+          }
           const id = `ub_${kind === "in" ? "d" : "w"}_${x.uuid}`, [d] = kst(x.done_at || x.created_at);
           if (d < FROM) continue;
           const rec = { id, src: "upbit", kind, venue: "upbit", amount: +x.amount, cur: "KRW", rate: 0, type: kind === "out" ? "auto" : "", date: d, memo: "업비트 자동" };
-          const old = cash.get(id);
-          if (!old) { await Store.put("cash", rec); n++; } else if (!same(Object.assign({}, old, rec), old)) { await Store.put("cash", Object.assign(old, rec)); n++; }
+          await putCash(rec);
         }
       }
+      for (const [m, g] of Object.entries(ints))
+        await putCash({ id: "ub_int_" + m, src: "upbit", kind: "in", venue: "upbit", amount: Math.round(g.amount), cur: "KRW", rate: 0, type: "interest", date: g.date, memo: `업비트 이자 ${g.cnt}번` });
+      // 예전에 한 건씩 들어간 이자 기록은 지움
+      for (const c of cash.values()) if (intIds.has(c.id)) { await Store.del("cash", c.id); n++; }
       // 기준일 이전 업비트 자동 기록은 지움 (동기화로 폰에서도 지워짐)
       for (const t of all) if (t.src === "upbit" && (STABLE.has(t.coin) || (t.status === "closed" && (t.closeDate || t.date || "") < FROM))) { await Store.del("trades", t.id); n++; }
       for (const c of await Store.all("cash")) if (c.src === "upbit" && (c.date || "") < FROM) { await Store.del("cash", c.id); n++; }

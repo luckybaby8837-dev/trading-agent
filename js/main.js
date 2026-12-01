@@ -1260,7 +1260,7 @@
       const xs = list.filter((x) => x.date.startsWith(m));
       let o = 0, i = 0; for (const x of xs) { if (cashOff(x)) continue; const k = toKRWr(x.amount, x.cur, x.rate) || 0; if (x.kind === "out") o += k; else i += k; }
       return `<div class="wdm"><b>${m.replace("-", "년 ")}월</b><span>출금 ${krw(o)}${i ? ` · 입금 ${krw(i)}` : ""}</span></div>` + xs.map((x) => {
-        const sp = c.split[x.id], off = cashOff(x), tag = off ? offTag(x) : x.kind === "out" ? WD_TYPE[x.type] || "출금" : "입금";
+        const sp = c.split[x.id], off = cashOff(x), tag = off ? offTag(x) : x.kind === "out" ? WD_TYPE[x.type] || "출금" : x.type === "interest" ? "이자" : "입금";
         const detail = !off && x.kind === "out" && x.type === "auto" && sp ? `<small class="mut">이익 ${krw(sp.profit)} · 원금 ${krw(sp.principal)}</small>` : "";
         return `<div class="kvrow wdr"><span><span class="badge ${x.kind === "out" ? "spot" : "open"}">${tag}</span>${esc(x.date.slice(5))} · ${venueName[x.venue]}${x.src === "note" ? " · 노트" : ""}${x.memo ? " · " + esc(x.memo) : ""}${detail ? "<br>" + detail : ""}</span><span><b class="${off ? "mut" : x.kind === "in" ? "up" : ""}">${x.kind === "in" ? "+" : "−"}${money2(x)}</b> <button class="sm ghost" data-wmove="${x.id}">${off ? (x.kind === "in" ? "입금으로" : "출금으로") : "이동으로"}</button> <button class="sm ghost danger" data-wdel="${x.id}">삭제</button></span></div>`;
       }).join("");
