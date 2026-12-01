@@ -92,8 +92,8 @@
     <p class="mut sm role">지금 시장이 과열인지 공포인지 한눈에 · 판단은 내가 해요</p>
     <div class="card fng" id="hFng" hidden></div>
     <div class="card"><h3>펀딩비 · 미결제약정 · 롱:숏</h3><div id="ttBody"></div><p class="mut sm" id="ttNote" style="margin-bottom:0"></p>
-      <div class="row" style="margin-top:12px"><button class="primary" id="ttCopy">시장 자료 복사</button><button id="ttClaude">Claude 열기</button></div></div>    <div class="card"><h3>고래 vs 개미 <small class="mut">바이낸스 선물 · 롱 비중</small></h3><div id="whBody"></div>
-      <p class="mut sm" style="margin-bottom:0">고래 = 증거금 상위 20% 계좌의 포지션 기준, 전체 = 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일이에요.</p></div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="ttCopy">시장 자료 복사</button><button id="ttClaude">Claude 열기</button></div></div>    <div class="card"><h3>고래 vs 개미 <small class="mut" id="whSrc">OKX 선물 · 롱 비중</small></h3><div id="whBody"></div>
+      <p class="mut sm" style="margin-bottom:0" id="whNote"></p></div>
 
     <div class="grid2">
       <div class="card stat"><span>달러 환율</span><b id="aFx">—</b><small id="aFxNote" class="mut"></small></div>
@@ -254,7 +254,7 @@
       <input type="file" id="impFile" accept="application/json,.json,.txt" hidden>
       <div class="mut sm" id="impMsg"></div>
     </div>
-    <p class="mut sm" style="text-align:center;margin:18px 0 6px">앱 버전 <b id="appVer">v85</b></p>
+    <p class="mut sm" style="text-align:center;margin:18px 0 6px">앱 버전 <b id="appVer">v86</b></p>
   </section>
 </main>
 

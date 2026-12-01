@@ -1528,20 +1528,33 @@
     return null;
   }
   const frList = (c) => { const f = fr3Of(c); return FR_EX.map(([k, n]) => `${n} ${frS(f[k])}`).join(", "); };
-  // 고래 vs 개미: 바이낸스 선물 상위 20% 계좌의 포지션 롱 비중 vs 전체 계좌 롱 비중 (4시간 단위 30일). 2026-12-01 사용자 요청
-  st.whale = {};
+  // 고래 vs 개미: OKX 상위 5% 트레이더(미결제 포지션 규모 기준)의 포지션 롱 비중 vs OKX 전체 계좌 롱 비중 (4시간 단위 30일)
+  // OKX는 브라우저에서 바로 못 받아서 GitHub가 1시간마다 받아 둔 파일(data 브랜치 okx.json)을 읽음. 없으면 바이낸스 상위 20%로 대신. 2026-12-01 사용자 요청
+  const OKX_URL = "https://raw.githubusercontent.com/luckybaby8837-dev/trading-agent/data/okx.json";
+  st.whale = {}; st.whaleSrc = "";
   let whaleAt = 0;
   async function loadWhale() {
     if (Date.now() - whaleAt < 10 * 60e3) return;
     whaleAt = Date.now();
+    try {
+      const r = await fetch(OKX_URL + "?t=" + Math.floor(Date.now() / 300e3));
+      if (r.ok) {
+        const j = await r.json();
+        if (Market.COINS.every((c) => j[c] && j[c].top && j[c].top.length && j[c].all && j[c].all.length)) {
+          for (const c of Market.COINS) st.whale[c] = { w: j[c].top, a: j[c].all };
+          st.whaleSrc = "okx"; return;
+        }
+      }
+    } catch {}
     const g = async (k, c) => (await (await fetch(`https://fapi.binance.com/futures/data/${k}?symbol=${c}USDT&period=4h&limit=180`)).json()).map((x) => ({ t: +x.timestamp, v: +x.longAccount * 100 }));
     await Promise.all(Market.COINS.map(async (c) => {
       try {
         const [w, a] = await Promise.all([g("topLongShortPositionRatio", c), g("globalLongShortAccountRatio", c)]);
-        if (w.length && a.length) st.whale[c] = { w, a };
+        if (w.length && a.length) { st.whale[c] = { w, a }; st.whaleSrc = "binance"; }
       } catch { whaleAt = 0; }
     }));
   }
+  const whaleWho = () => (st.whaleSrc === "binance" ? "바이낸스 상위 20%" : "OKX 상위 5%");
   const agoV = (arr, h) => { const t = arr[arr.length - 1].t - h * 3600e3; let b = null; for (const x of arr) if (x.t <= t) b = x; return b ? b.v : null; };
   function whaleSum(c) {
     const d = st.whale[c]; if (!d) return null;
@@ -1566,17 +1579,22 @@
   }
   function renderWhale() {
     const box = $("whBody"); if (!box) return;
+    const okx = st.whaleSrc !== "binance";
+    $("whSrc").textContent = okx ? "OKX 선물 · 롱 비중" : "바이낸스 선물 · 롱 비중 (OKX 자료를 못 받아 대신)";
+    $("whNote").textContent = okx
+      ? "고래 = OKX에서 미결제 포지션 규모 상위 5% 트레이더의 포지션 기준, 전체 = OKX 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일, 1시간마다 갱신돼요."
+      : "고래 = 바이낸스 증거금 상위 20% 계좌의 포지션 기준, 전체 = 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일이에요.";
     box.innerHTML = Market.COINS.map((c) => {
       const s = whaleSum(c);
       if (!s) return `<div class="wh"><b>${c}</b> <span class="mut sm">불러오는 중…</span></div>`;
-      return `<div class="wh"><div class="whTop"><b>${c}</b><span><i class="kW"></i>고래 롱 <b>${s.w.toFixed(1)}%</b></span><span><i class="kA"></i>전체 롱 <b>${s.a.toFixed(1)}%</b></span></div>
+      return `<div class="wh"><div class="whTop"><b>${c}</b><span><i class="kW"></i>고래(${okx ? "상위 5%" : "상위 20%"}) 롱 <b>${s.w.toFixed(1)}%</b></span><span><i class="kA"></i>전체 롱 <b>${s.a.toFixed(1)}%</b></span></div>
         ${whaleSpark(c)}
         <table class="dst"><tr><th>롱 비중 변화</th><th>24시간</th><th>7일</th></tr>
           <tr><td>고래</td><td>${ppS(s.dw1)}</td><td>${ppS(s.dw7)}</td></tr><tr><td>전체</td><td>${ppS(s.da1)}</td><td>${ppS(s.da7)}</td></tr></table>
         <p class="mut sm whN">${whaleNote(s)}</p></div>`;
     }).join("");
   }
-  const whaleText = (c) => { const s = whaleSum(c); return s ? `고래 vs 개미(바이낸스 선물 롱 비중): 고래(상위 20% 포지션) ${s.w.toFixed(1)}% (24시간 ${ppS(s.dw1)}, 7일 ${ppS(s.dw7)}) · 전체 계좌 ${s.a.toFixed(1)}% (24시간 ${ppS(s.da1)}, 7일 ${ppS(s.da7)})` : "고래 vs 개미: 못 불러옴"; };
+  const whaleText = (c) => { const s = whaleSum(c); return s ? `고래 vs 개미(${st.whaleSrc === "binance" ? "바이낸스" : "OKX"} 선물 롱 비중): 고래(${whaleWho()} 포지션) ${s.w.toFixed(1)}% (24시간 ${ppS(s.dw1)}, 7일 ${ppS(s.dw7)}) · 전체 계좌 ${s.a.toFixed(1)}% (24시간 ${ppS(s.da1)}, 7일 ${ppS(s.da7)})` : "고래 vs 개미: 못 불러옴"; };
   // 펀딩비 막대 (공포지수처럼): −0.03% ~ +0.05% 범위, 과열 기준선과 기본값(+0.01%) 표시, 3곳 값을 점으로
   const FRG = { lo: -0.0003, hi: 0.0005 }, FR_COL = { bn: "#f0b90b", by: "#4f8cff", bg: "#1fc7d4" };
   const frPos = (v) => Math.max(0, Math.min(100, (v - FRG.lo) / (FRG.hi - FRG.lo) * 100));
