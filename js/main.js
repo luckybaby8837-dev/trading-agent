@@ -456,6 +456,18 @@
     const live = st.trades.filter((t) => !shadowed(t));
     const closedOn = (d) => live.filter((t) => t.status === "closed" && dOf(t) === d);
     const heldOn = (d) => live.filter((t) => t.date && t.date <= d && (t.status === "open" ? d <= td : d <= dOf(t)) && !(t.status === "closed" && t.date === dOf(t)));
+    // 보유 띠: 진입(분할 청산 묶음)마다 한 줄. 들고 있던 날들이 끊기지 않고 이어진 선으로 (2026-12-02 사용자 요청)
+    const groups = new Map();
+    for (const t of live) {
+      if (!t.date) continue;
+      const k = entryKey(t), g = groups.get(k) || { side: t.side === "buy" ? "spot" : t.side, s: t.date, e: "", open: false };
+      if (t.date < g.s) g.s = t.date;
+      if (t.status === "open") g.open = true; else if (dOf(t) > g.e) g.e = dOf(t);
+      groups.set(k, g);
+    }
+    const bars = [...groups.values()].map((g) => Object.assign(g, { e: g.open ? td : g.e || g.s })).filter((g) => g.e > g.s).sort((a, b) => a.s.localeCompare(b.s));
+    const laneEnd = [];
+    for (const b of bars) { let l = laneEnd.findIndex((e) => e < b.s); if (l < 0) l = laneEnd.length; laneEnd[l] = b.e; b.lane = l; }
     const cells = [];
     for (let i = 0; i < first.getDay(); i++) cells.push(`<div class="cd empty"></div>`);
     let mSum = 0, mOk = true, mTp = 0, mSl = 0, mBe = 0;
@@ -464,12 +476,12 @@
       const tp = cl.filter(isWin).length, sl = cl.filter(isLoss).length, be = cl.filter(isBE).length;
       mTp += tp; mSl += sl; mBe += be; if (sum == null) mOk = false; else mSum += sum;
       const ins = live.filter((t) => t.date === d).length;
-      const sides = [...new Set(held.map((t) => t.side === "buy" ? "spot" : t.side))];
+      const hb = bars.filter((b) => b.s <= d && d <= b.e && b.lane < 3);
       cells.push(`<button class="cd${cl.length && be < cl.length ? (sum > 0 ? " win" : sum < 0 ? " loss" : "") : ""}${d === td ? " today" : ""}${d === calSel ? " sel" : ""}" data-d="${d}">
         <span class="cn">${n}</span>
         ${cl.length && sum != null ? `<b class="${sgn(sum)}">${shortC(sum)}</b>` : ""}
         <span class="cm">${tp ? `<i class="tp">익${tp > 1 ? tp : ""}</i>` : ""}${sl ? `<i class="sl">손${sl > 1 ? sl : ""}</i>` : ""}${be ? `<i class="be">본${be > 1 ? be : ""}</i>` : ""}${ins ? `<i class="in">●${ins > 1 ? ins : ""}</i>` : ""}</span>
-        ${sides.length ? `<span class="hold">${sides.map((s) => `<i class="${s}"></i>`).join("")}</span>` : ""}
+        ${hb.length ? `<span class="hold">${hb.map((b) => `<i class="${b.side}${d === b.s ? " s" : ""}${d === b.e ? " e" : ""}" style="bottom:${b.lane * 6}px"></i>`).join("")}</span>` : ""}
       </button>`);
     }
     const wr = mTp + mSl ? Math.round(mTp / (mTp + mSl) * 100) : 0;
