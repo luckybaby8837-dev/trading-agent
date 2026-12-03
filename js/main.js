@@ -2118,6 +2118,13 @@
         ${j.no.map((x) => `<div class="chk warn"><i>!</i><span>${esc(x)}</span></div>`).join("")}</div>`;
     }).join("") : `<div class="empty">진행 중인 선물 포지션이 없어요.</div>`;
   }
+  // 시장 탭 카드 접기·펴기: 제목을 누르면 접히고, 이 기기에서 기억함 (2026-12-03 사용자 요청)
+  document.querySelectorAll("#vMarket .card[data-fold]").forEach((cd) => {
+    const k = "fold_" + cd.dataset.fold, h = cd.querySelector("h3");
+    const set = (v) => { cd.classList.toggle("folded", v); h.setAttribute("aria-expanded", String(!v)); };
+    h.setAttribute("role", "button"); set(!!Store.pref.get(k, false));
+    h.onclick = () => { const v = !cd.classList.contains("folded"); Store.pref.set(k, v); set(v); if (!v) renderMarket(); };
+  });
   function renderMarket() { renderFng(); renderKp(); renderTTrend(); renderEvents(); renderWhale(); loadWhale().then(renderWhale); renderLiq(); loadLiqH().then(renderLiq); renderEtf(); loadEtf().then(renderEtf); }
   function renderRisk() {
     const c = riskCfg();

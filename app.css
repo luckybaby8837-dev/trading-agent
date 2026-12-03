@@ -217,6 +217,9 @@ body[data-v="vChart"] #topMain{display:none}
 .wh{padding:10px 0;border-top:1px solid var(--bd)}.wh:first-child{border-top:0;padding-top:2px}
 .whTop{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:12.5px;color:var(--mut)}.whTop>b{font-size:15px;color:var(--tx);margin-right:auto}.whTop span b{color:var(--tx);font-family:var(--mono)}
 .whTop i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}.kW{background:var(--ac)}.kA{background:#f5a524}
+.card[data-fold]>h3{display:flex;align-items:baseline;gap:6px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+.card[data-fold]>h3::after{content:"";margin-left:auto;align-self:center;flex:none;width:7px;height:7px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+.card.folded>h3::after{transform:rotate(-45deg)}.card.folded>h3{margin-bottom:0}.card.folded>:not(h3){display:none}
 .brC{position:relative;margin-top:8px;touch-action:pan-y}.brC svg{display:block;max-width:100%}
 .brC text{font-family:var(--mono);font-size:10.5px;fill:var(--mut)}.brC .ya{text-anchor:end}.brC .g50{stroke:var(--mut);stroke-width:1}
 .brC .thr{stroke:var(--dn);stroke-width:1;stroke-dasharray:3 3;opacity:.7}.brC .hb{fill:var(--tx);opacity:.08}

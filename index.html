@@ -91,19 +91,19 @@
     <div class="head"><h2>시장</h2></div>
     <p class="mut sm role">지금 시장이 과열인지 공포인지 한눈에 · 판단은 내가 해요</p>
     <div class="card fng" id="hFng" hidden></div>
-    <div class="card"><h3>펀딩비 · 미결제약정 · 롱:숏</h3><div id="ttBody"></div><p class="mut sm" id="ttNote" style="margin-bottom:0"></p>
-      <div class="row" style="margin-top:12px"><button class="primary" id="ttCopy">시장 자료 복사</button><button id="ttClaude">Claude 열기</button></div></div>    <div class="card"><h3>고래 vs 개미 <small class="mut" id="whSrc">OKX 선물 · 롱 비중</small></h3><div id="whBody"></div>
+    <div class="card" data-fold="fr"><h3>펀딩비 · 미결제약정 · 롱:숏</h3><div id="ttBody"></div><p class="mut sm" id="ttNote" style="margin-bottom:0"></p>
+      <div class="row" style="margin-top:12px"><button class="primary" id="ttCopy">시장 자료 복사</button><button id="ttClaude">Claude 열기</button></div></div>    <div class="card" data-fold="wh"><h3>고래 vs 개미 <small class="mut" id="whSrc">OKX 선물 · 롱 비중</small></h3><div id="whBody"></div>
       <p class="mut sm" style="margin-bottom:0" id="whNote"></p></div>
-    <div class="card"><h3>대량 청산 <small class="mut">롱·숏 청산 금액</small></h3><div id="lqBody"></div><p class="mut sm" style="margin-bottom:0" id="lqNote"></p></div>
-    <div class="card"><h3>현물 ETF 자금 흐름 <small class="mut">미국 · 하루 순유입</small></h3><div id="etBody"></div>
+    <div class="card" data-fold="lq"><h3>대량 청산 <small class="mut">롱·숏 청산 금액</small></h3><div id="lqBody"></div><p class="mut sm" style="margin-bottom:0" id="lqNote"></p></div>
+    <div class="card" data-fold="et"><h3>현물 ETF 자금 흐름 <small class="mut">미국 · 하루 순유입</small></h3><div id="etBody"></div>
       <p class="mut sm" style="margin-bottom:0">미국 현물 ETF 전체에 하루 동안 들어온(+) 돈과 나간(−) 돈이에요. 미국 장이 끝난 뒤 하루 한 번 나와요 (코인마켓캡 자료, 1시간마다 확인).</p></div>
 
     <div class="grid2">
       <div class="card stat"><span>달러 환율</span><b id="aFx">—</b><small id="aFxNote" class="mut"></small></div>
       <div class="card stat"><span>업비트 테더(USDT)</span><b id="aUsdt">—</b><small id="aUsdtNote" class="mut"></small></div>
     </div>
-    <div class="card"><h3>김치 프리미엄</h3><div id="kpTable"></div></div>
-    <div class="card"><h3>중요 일정 <small class="mut">CPI · 금리 · 고용</small></h3>
+    <div class="card" data-fold="kp"><h3>김치 프리미엄</h3><div id="kpTable"></div></div>
+    <div class="card" data-fold="ev"><h3>중요 일정 <small class="mut">CPI · 금리 · 고용</small></h3>
       <p class="mut sm" style="margin-top:0">넣어 두면 발표 앞뒤 1시간에 홈·새 매매에서 경고해요. 시간은 한국 시간이에요.</p>
       <div id="rkEvList"></div>
       <div class="row"><div><label for="rkEvD">날짜</label><input id="rkEvD" type="date"></div><div><label for="rkEvT">시간</label><input id="rkEvT" type="time" value="22:30"></div></div>
@@ -257,7 +257,7 @@
       <input type="file" id="impFile" accept="application/json,.json,.txt" hidden>
       <div class="mut sm" id="impMsg"></div>
     </div>
-    <p class="mut sm" style="text-align:center;margin:18px 0 6px">앱 버전 <b id="appVer">v92</b></p>
+    <p class="mut sm" style="text-align:center;margin:18px 0 6px">앱 버전 <b id="appVer">v93</b></p>
   </section>
 </main>
 
