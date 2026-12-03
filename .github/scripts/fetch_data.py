@@ -1,5 +1,6 @@
 # 앱이 브라우저에서 바로 못 받는 시장 자료를 받아 out/ 에 JSON 으로 저장 (GitHub Actions 가 1시간마다 실행)
 # - fng.json: 코인마켓캡 공포·탐욕 지수
+# - etf.json: 미국 현물 ETF 하루 순유입 (BTC, ETH)
 # - okx.json: OKX 상위 5% 트레이더(포지션 규모 기준) 롱:숏 포지션 비율, 전체 계좌 롱:숏 비율 (4시간 단위 약 30일)
 import json, os, time, urllib.request
 
@@ -45,6 +46,18 @@ try:
     ok += 1
 except Exception as e:
     print("okx 실패", e)
+
+# etf.json: 미국 현물 ETF 하루 순유입 (코인마켓캡, 최근 30일 = 거래일 약 20개)
+try:
+    out = {"src": "coinmarketcap", "at": now}
+    for c in ["BTC", "ETH"]:
+        p = get(f"https://api.coinmarketcap.com/data-api/v3/etf/overview/netflow/chart?category={c.lower()}&range=30d")["data"]["points"]
+        out[c] = [{"t": int(x["timestamp"]), "v": round(float(x["value"]))} for x in p]
+        assert out[c]
+    json.dump(out, open("out/etf.json", "w"))
+    ok += 1
+except Exception as e:
+    print("etf 실패", e)
 
 print("저장", os.listdir("out"))
 if not ok:

@@ -1650,8 +1650,157 @@
       <div class="frBar" style="--c1:${frPos(FR.cold)}%;--c2:${frPos(FR.hot)}%">${tick(FR.cold, frS(FR.cold).replace("0000%", "%").replace("00%", "%"))}${tick(0.0001, "기본")}${tick(FR.hot, "+0.03%")}${marks}</div>
       <div class="frLg">${FR_EX.map(([k, n]) => `<span><i style="background:${FR_COL[k]}"></i>${n} <b class="${f[k] == null ? "" : f[k] >= FR.hot ? "up" : f[k] <= FR.cold ? "dn" : ""}">${frS(f[k])}</b></span>`).join("")}</div></div>`;
   }
+  // 금액을 억·만 단위로 (1억 달러 = $100M)
+  const eok = (v) => { const a = Math.abs(v); return a >= 1e8 ? (a / 1e8).toFixed(a >= 1e9 ? 0 : 1).replace(/\.0$/, "") + "억" : a >= 1e4 ? Math.round(a / 1e4).toLocaleString() + "만" : Math.round(a).toLocaleString(); };
+  const eokS = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + eok(v);
+  // 막대 그래프 (실제 픽셀 크기). items: [{a: 위 막대, b: 아래 막대, off: 흐리게, tip: 누르면 보일 글}]
+  function drawBars(el, items, o) {
+    const W = Math.max(260, el.clientWidth || 320), H = o.H || 110, L = 50, R = 6, T = 8, B = 18, pw = W - L - R, ph = H - T - B;
+    const mx = Math.max(1, ...items.map((x) => Math.max(x.a, x.b)));
+    const zero = T + ph / 2, sc = ph / 2 / mx, bw = pw / items.length, gap = Math.min(3, bw * 0.25);
+    let g = `<line x1="${L}" x2="${L + pw}" y1="${zero}" y2="${zero}" class="g50"/><text x="${L - 5}" y="${T + 8}" class="ya">${o.yt[0]}${eok(mx)}</text><text x="${L - 5}" y="${T + ph}" class="ya">${o.yt[1]}${eok(mx)}</text>`;
+    if (o.line && o.line <= mx) g += `<line x1="${L}" x2="${L + pw}" y1="${zero - o.line * sc}" y2="${zero - o.line * sc}" class="thr"/><line x1="${L}" x2="${L + pw}" y1="${zero + o.line * sc}" y2="${zero + o.line * sc}" class="thr"/>`;
+    items.forEach((x, i) => {
+      const X = (L + i * bw + gap / 2).toFixed(1), w = Math.max(1, bw - gap).toFixed(1), off = x.off ? " bOff" : "";
+      if (x.a > 0) g += `<rect x="${X}" y="${(zero - x.a * sc).toFixed(1)}" width="${w}" height="${Math.max(1, x.a * sc).toFixed(1)}" class="${o.ca}${off}"/>`;
+      if (x.b > 0) g += `<rect x="${X}" y="${zero}" width="${w}" height="${Math.max(1, x.b * sc).toFixed(1)}" class="${o.cb}${off}"/>`;
+    });
+    g += o.xl.map((t, k) => `<text x="${k === 0 ? L : k === 2 ? L + pw : L + pw / 2}" y="${H - 4}" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">${t}</text>`).join("");
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}<rect class="hb" y="${T}" height="${ph}" style="display:none"/></svg><div class="whTip" hidden></div>`;
+    const svg = el.querySelector("svg"), tip = el.querySelector(".whTip"), hb = svg.querySelector(".hb");
+    const show = (ev) => {
+      const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(items.length - 1, Math.floor((ev.clientX - r.left - L) / bw)));
+      hb.style.display = ""; hb.setAttribute("x", L + i * bw); hb.setAttribute("width", bw);
+      tip.hidden = false; tip.innerHTML = items[i].tip;
+      tip.style.left = Math.min(W - tip.offsetWidth - 2, Math.max(2, L + i * bw + bw / 2 - tip.offsetWidth / 2)) + "px";
+    };
+    const hide = () => { hb.style.display = "none"; tip.hidden = true; };
+    svg.addEventListener("pointerdown", show); svg.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) show(e); });
+    svg.addEventListener("pointerleave", hide); svg.addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") setTimeout(hide, 1500); });
+  }
+
+  // 대량 청산: 바이낸스·바이비트·OKX 선물 청산을 실시간으로 모아서, 1시간 합계가 기준을 넘으면 알림 (2026-12-03 사용자 요청)
+  // 기준: BTC 1억·2억 달러, ETH는 절반(5천만·1억). 앱이 열려 있는 동안만 모임. 분 단위로 24시간 보관
+  const LIQ = { BTC: [1e8, 2e8], ETH: [5e7, 1e8] };
+  const liq = (() => { try { return JSON.parse(localStorage.getItem("liqM") || "{}") || {}; } catch { return {}; } })();
+  const minOf = (t) => Math.floor(t / 60e3);
+  const liqB = (mi) => (liq[mi] = liq[mi] || { BTC: [0, 0], ETH: [0, 0] });
+  let liqSaveT = 0, liqT = 0;
+  function liqSave() {
+    if (liqSaveT) return;
+    liqSaveT = setTimeout(() => { liqSaveT = 0; const cut = minOf(Date.now()) - 1500; for (const k in liq) if (+k < cut) delete liq[k]; try { localStorage.setItem("liqM", JSON.stringify(liq)); } catch {} }, 10e3);
+  }
+  const liqSum = (c, i, mins = 60) => { const end = minOf(Date.now()); let s = 0; for (let mi = end - mins + 1; mi <= end; mi++) if (liq[mi]) s += liq[mi][c][i]; return s; };
+  const liqCover = () => { const end = minOf(Date.now()); let n = 0; for (let mi = end - 59; mi <= end; mi++) if (liq[mi] && liq[mi].on) n++; return n; };
+  function liqAdd(c, long, v, t) {
+    if (!LIQ[c] || !(v > 0)) return;
+    const b = liqB(minOf(Math.min(Date.now(), t || Date.now()))); b[c][long ? 0 : 1] += v; b.on = 1;
+    liqSave(); liqCheck(c, long ? 0 : 1);
+    if (!liqT && $("vMarket").classList.contains("on") && !document.hidden) liqT = setTimeout(() => { liqT = 0; renderLiq(); }, 2000);
+  }
+  // 같은 코인·방향·단계는 1시간에 한 번만 울림
+  function liqCheck(c, i) {
+    const v = liqSum(c, i), lv = LIQ[c].filter((x) => v >= x).length; if (!lv) return;
+    const k = `liqAl_${c}_${i}_${lv}`;
+    if (Date.now() - +Store.pref.get(k, 0) < 3600e3) return;
+    Store.pref.set(k, Date.now());
+    notifyMe(`${c} ${i ? "숏" : "롱"} ${lv > 1 ? "초대량" : "대량"} 청산`, `최근 1시간 ${eok(v)} 달러 청산 (바이낸스·바이비트·OKX 합계)`, `liq_${c}_${i}`);
+  }
+  const liqOn = {};
+  function wsKeep(name, url, onOpen, onMsg, ping) {
+    let tries = 0;
+    const go = () => {
+      let ws, pt;
+      try { ws = new WebSocket(url); } catch { setTimeout(go, 30e3); return; }
+      ws.onopen = () => { tries = 0; liqOn[name] = true; if (onOpen) onOpen(ws); if (ping) pt = setInterval(() => { try { ws.send(ping); } catch {} }, 20e3); };
+      ws.onmessage = (e) => { try { onMsg(e.data); } catch {} };
+      ws.onclose = () => { liqOn[name] = false; clearInterval(pt); setTimeout(go, Math.min(60e3, 3e3 * 2 ** tries++)); };
+    };
+    go();
+  }
+  function liqStart() {
+    // 바이낸스: 코인마다 1초에 1건만 알려줘서 실제보다 적게 잡힘. SELL = 롱이 청산됨
+    wsKeep("bn", "wss://fstream.binance.com/stream?streams=btcusdt@forceOrder/ethusdt@forceOrder", null, (d) => {
+      const o = JSON.parse(d).data.o; liqAdd(o.s.replace("USDT", ""), o.S === "SELL", +o.z * +o.ap, +o.T);
+    });
+    // 바이비트: S = Buy 면 롱이 청산됨 (바이비트 설명서)
+    wsKeep("by", "wss://stream.bybit.com/v5/public/linear", (ws) => ws.send(JSON.stringify({ op: "subscribe", args: ["allLiquidation.BTCUSDT", "allLiquidation.ETHUSDT"] })), (d) => {
+      const j = JSON.parse(d); if (!j.topic || !j.data) return;
+      for (const x of j.data) liqAdd(x.s.replace("USDT", ""), x.S === "Buy", +x.v * +x.p, +x.T);
+    }, JSON.stringify({ op: "ping" }));
+    // OKX: 계약 1개 크기 [크기, 달러 계약 여부]. side = sell 이면 롱이 청산됨
+    const CT = { "BTC-USDT-SWAP": [0.01, 0], "ETH-USDT-SWAP": [0.1, 0], "BTC-USD-SWAP": [100, 1], "ETH-USD-SWAP": [10, 1] };
+    wsKeep("okx", "wss://ws.okx.com:8443/ws/v5/public", (ws) => ws.send(JSON.stringify({ op: "subscribe", args: [{ channel: "liquidation-orders", instType: "SWAP" }] })), (d) => {
+      if (d === "pong") return; const j = JSON.parse(d); if (!j.data) return;
+      for (const x of j.data) {
+        const ct = CT[x.instId]; if (!ct) continue;
+        for (const o of x.details || []) liqAdd(x.instId.split("-")[0], o.side === "sell", ct[1] ? +o.sz * ct[0] : +o.sz * ct[0] * +o.bkPx, +o.ts);
+      }
+    }, "ping");
+    // 연결돼 있던 분 표시 (꺼져 있던 시간은 그래프에서 흐리게)
+    setInterval(() => { if (Object.values(liqOn).some(Boolean)) { liqB(minOf(Date.now())).on = 1; liqSave(); } }, 20e3);
+  }
+  function renderLiq() {
+    const box = $("lqBody"); if (!box) return;
+    const hr = Math.floor(minOf(Date.now()) / 60), cov = liqCover();
+    box.innerHTML = Market.COINS.map((c) => {
+      const l = liqSum(c, 0), s = liqSum(c, 1), lv = LIQ[c];
+      const row = (name, v, cl) => `<span>${name}</span><div class="lqBar"><i class="${cl}" style="width:${Math.min(100, v / lv[0] * 100).toFixed(1)}%"></i></div><b class="${v >= lv[0] ? "dn" : ""}">${eok(v)} 달러</b>`;
+      return `<div class="wh"><div class="whTop"><b>${c}</b><span>최근 1시간 · 알림 ${eok(lv[0])} / ${eok(lv[1])} 달러</span></div>
+        <div class="lqR">${row("롱 청산", l, "l")}${row("숏 청산", s, "s")}</div><div class="brC" data-liq="${c}"></div></div>`;
+    }).join("");
+    box.querySelectorAll("[data-liq]").forEach((el) => {
+      const c = el.dataset.liq, items = [];
+      for (let h = hr - 23; h <= hr; h++) {
+        let a = 0, b = 0, on = 0;
+        for (let mi = h * 60; mi < h * 60 + 60; mi++) { const x = liq[mi]; if (x) { a += x[c][0]; b += x[c][1]; if (x.on) on++; } }
+        const hh = new Date(h * 3600e3).getHours();
+        items.push({ a, b, off: on < (h === hr ? 1 : 30), tip: `<b>${hh}시대${on < 30 ? " · 앱 꺼져 있던 시간 많음" : ""}</b><span><i class="kL"></i>롱 청산 ${eok(a)} 달러</span><span><i class="kS"></i>숏 청산 ${eok(b)} 달러</span>` });
+      }
+      drawBars(el, items, { H: 100, ca: "bL", cb: "bS", yt: ["", ""], line: LIQ[c][0], xl: ["24시간 전", "12시간 전", "지금"] });
+    });
+    $("lqNote").textContent = `바이낸스·바이비트·OKX 선물 청산 합계예요. 앱이 열려 있는 동안만 모여요 (꺼져 있던 시간은 흐리게).`
+      + (cov < 55 ? ` 지금은 최근 1시간 중 ${cov}분만 모였어요.` : "")
+      + ` 1시간 합계가 BTC 1억 달러(ETH 5천만)를 넘으면 알림, 2억(ETH 1억)을 넘으면 한 번 더 와요. 바이낸스는 1초에 1건만 알려줘서 실제보다 조금 적게 잡혀요.`;
+  }
+  const liqText = (c) => `청산(최근 1시간, 바이낸스·바이비트·OKX): 롱 ${eok(liqSum(c, 0))} 달러 · 숏 ${eok(liqSum(c, 1))} 달러 (앱이 모은 ${liqCover()}분 기준)`;
+
+  // 미국 현물 ETF 하루 순유입 (코인마켓캡). 브라우저에서 못 받아서 GitHub가 1시간마다 받아 둔 파일(data 브랜치 etf.json)을 읽음. 2026-12-03 사용자 요청
+  const ETF_URL = "https://raw.githubusercontent.com/luckybaby8837-dev/trading-agent/data/etf.json";
+  st.etf = null;
+  let etfAt = 0;
+  async function loadEtf() {
+    if (Date.now() - etfAt < 30 * 60e3) return;
+    etfAt = Date.now();
+    try { const r = await fetch(ETF_URL + "?t=" + Math.floor(Date.now() / 300e3)); if (r.ok) st.etf = await r.json(); else etfAt = 0; } catch { etfAt = 0; }
+  }
+  const etfSum = (d, n) => d.slice(-n).reduce((a, x) => a + x.v, 0);
+  function renderEtf() {
+    const box = $("etBody"); if (!box) return;
+    const e = st.etf;
+    if (!e) { box.innerHTML = `<span class="mut sm">불러오는 중…</span>`; return; }
+    box.innerHTML = Market.COINS.map((c) => {
+      const d = e[c]; if (!d || !d.length) return `<div class="wh"><b>${c}</b> <span class="mut sm">자료 없음</span></div>`;
+      const last = d[d.length - 1], s5 = etfSum(d, 5), sa = etfSum(d, d.length);
+      return `<div class="wh"><div class="whTop"><b>${c}</b><span>${md(last.t)} <b class="${sgn(last.v)}">${eokS(last.v)}</b></span><span>최근 5일 <b class="${sgn(s5)}">${eokS(s5)}</b></span><span>${d.length}일 <b class="${sgn(sa)}">${eokS(sa)}</b></span></div>
+        <div class="brC" data-etf="${c}"></div></div>`;
+    }).join("");
+    box.querySelectorAll("[data-etf]").forEach((el) => {
+      const d = e[el.dataset.etf];
+      drawBars(el, d.map((x) => ({ a: Math.max(0, x.v), b: Math.max(0, -x.v), tip: `<b>${md(x.t)}</b><span class="${sgn(x.v)}">${x.v >= 0 ? "들어옴" : "나감"} ${eok(x.v)} 달러</span>` })),
+        { H: 110, ca: "bS", cb: "bL", yt: ["+", "−"], xl: [md(d[0].t), md(d[Math.floor(d.length / 2)].t), md(d[d.length - 1].t)] });
+    });
+  }
+  const etfText = (c) => { const d = st.etf && st.etf[c]; return d && d.length ? `미국 현물 ETF 순유입(달러): 최근일(${md(d[d.length - 1].t)}) ${eokS(d[d.length - 1].v)} · 5일 ${eokS(etfSum(d, 5))} · ${d.length}일 ${eokS(etfSum(d, d.length))}` : "미국 현물 ETF: 못 불러옴"; };
+  let brRz = 0;
+  addEventListener("resize", () => { clearTimeout(brRz); brRz = setTimeout(() => { if ($("vMarket").classList.contains("on")) { renderLiq(); renderEtf(); } }, 250); });
+
   function trendNews() {
     const out = [];
+    for (const c of Market.COINS) for (const i of [0, 1]) {
+      const v = liqSum(c, i);
+      if (v >= LIQ[c][0]) out.push({ lv: "warn", text: `${c} ${i ? "숏" : "롱"} 청산 1시간 ${eok(v)} 달러` });
+    }
     for (const c of Market.COINS) {
       const s = frState(c);
       if (s) out.push({ lv: "warn", text: `${c} 펀딩비 3곳 모두 ${s === "hot" ? "롱 과열" : "숏 과열"} (${frList(c)})` });
@@ -1688,20 +1837,21 @@
   let dsDays = 90;
   seg($("dsRange"), [["30일", 30], ["90일", 90], ["전체", 0]], dsDays, (v) => { dsDays = v; renderData(); });
   const SES = (h) => (h >= 9 && h < 16 ? "아시아 9~16시" : h >= 16 && h < 22 ? "유럽 16~22시" : h >= 22 || h < 6 ? "미국 22~6시" : "새벽 6~9시");
+  const HOLD_ORD = ["12시간 미만", "12시간~1일", "1~3일", "3~7일", "7일 이상", "모름"];
   function holdOf(e) {
     const a = entryTs(e.t);
-    if (a && e.cts && e.cts >= a) { const h = (e.cts - a) / 36e5; return h < 4 ? "4시간 미만" : h < 24 ? "하루 안" : h < 72 ? "1~3일" : "3일 이상"; }
-    const d = Math.round((new Date(e.cd + "T00:00:00") - new Date(e.t.date + "T00:00:00")) / 864e5);
-    return d <= 0 ? "하루 안" : d <= 3 ? "1~3일" : "3일 이상";
+    let h = a && e.cts && e.cts >= a ? (e.cts - a) / 36e5 : null;
+    if (h == null) { const d = Math.round((new Date(e.cd + "T00:00:00") - new Date(e.t.date + "T00:00:00")) / 864e5); if (d <= 0) return "모름"; h = d * 24; }
+    return h < 12 ? HOLD_ORD[0] : h < 24 ? HOLD_ORD[1] : h < 72 ? HOLD_ORD[2] : h < 168 ? HOLD_ORD[3] : HOLD_ORD[4];
   }
   const DIMS = [
+    ["보유 시간별 성적", (e) => [holdOf(e)]],
     ["근거", (e) => ((e.b.basis || []).length ? e.b.basis : ["근거 없음"])],
     ["기준 시간봉", (e) => [Market.TF[e.b.tf] ? Market.TF[e.b.tf].name : "모름"]],
     ["코인 · 방향", (e) => [`${e.t.coin} ${sideName[e.t.side]}`]],
     ["레버리지", (e) => { const l = e.t.lev; return [!l ? "모름" : l <= 5 ? "5배 이하" : l <= 10 ? "6~10배" : l <= 20 ? "11~20배" : "20배 초과"]; }],
     ["요일", (e) => [WD[new Date(e.t.date + "T00:00:00").getDay()] + "요일"]],
     ["진입 시간대", (e) => (e.t.time ? [SES(+e.t.time.slice(0, 2))] : ["모름"])],
-    ["보유 기간", (e) => [holdOf(e)]],
     ["진입 심리", (e) => e.b.mood || []],
     ["시장 단계", (e) => [e.b.phase || "모름"]],
     ["확신", (e) => [e.b.conf || "모름"]],
@@ -1720,6 +1870,7 @@
       const m = new Map();
       for (const e of es) for (const k of fn(e)) { const o = m.get(k) || { n: 0, w: 0, d: 0, pl: 0 }; o.n++; if (e.win) o.w++; if (!e.be) o.d++; o.pl += e.pl; m.set(k, o); }
       const rows = [...m.entries()].sort((a, b) => b[1].n - a[1].n || b[1].pl - a[1].pl);
+      if (name === "보유 시간별 성적") rows.sort((a, b) => HOLD_ORD.indexOf(a[0]) - HOLD_ORD.indexOf(b[0]));
       for (const [k, o] of rows) if (o.n >= 5 && k !== "모름") groups.push({ name, k, ...o, rate: o.d ? o.w / o.d : 0 });
       if (!rows.length) return "";
       if (rows.every(([k]) => k === "모름")) return "";
@@ -1766,13 +1917,15 @@
     draw(); await Promise.all([loadLsr(), loadFr3()]); draw();
   }
   async function trendText() {
-    await Promise.all([loadLsr(), loadWhale()]);
+    await Promise.all([loadLsr(), loadWhale(), loadEtf()]);
     const lines = [`트렌드팀 자료 · 기준 ${new Date().toLocaleString("ko-KR")}`,
       "부탁: 매수/매도 지시 말고, 큰 흐름(주봉·일봉)과 시장 분위기(과열/공포 신호)를 정리해 주세요. 제 방식은 4시간봉 이상 스윙, 큰 추세 매매예요.", ""];
     for (const c of Market.COINS) {
       const t = st.tick[c] || {}, l = lsr[c], k = kimp(c);
       lines.push(`[${c}USDT] 현재 ${price(c) ? Chart.fmtP(price(c)) : "—"} · 24시간 ${t.chg != null ? pctS(t.chg) : "—"} · 펀딩비(8시간) ${frList(c)} · 미결제약정 ${t.oi ? bigUsd(t.oi) : "—"} · 롱:숏(계정 비율) ${l ? `${(l.buy * 100).toFixed(1)}:${(l.sell * 100).toFixed(1)}` : "—"} · 김프 ${k == null ? "—" : pctS(k)}`);
       lines.push(whaleText(c));
+      lines.push(liqText(c));
+      lines.push(etfText(c));
       for (const [tf, n] of [["1w", 12], ["1d", 30]]) {
         try {
           const b = await Market.klines(c, tf, n);
@@ -1917,7 +2070,7 @@
         ${j.no.map((x) => `<div class="chk warn"><i>!</i><span>${esc(x)}</span></div>`).join("")}</div>`;
     }).join("") : `<div class="empty">진행 중인 선물 포지션이 없어요.</div>`;
   }
-  function renderMarket() { renderFng(); renderKp(); renderTTrend(); renderEvents(); renderWhale(); loadWhale().then(renderWhale); }
+  function renderMarket() { renderFng(); renderKp(); renderTTrend(); renderEvents(); renderWhale(); loadWhale().then(renderWhale); renderLiq(); renderEtf(); loadEtf().then(renderEtf); }
   function renderRisk() {
     const c = riskCfg();
     $("rkCPer").value = c.per; $("rkCDay").value = c.day; $("rkCLev").value = c.lev;
@@ -2171,6 +2324,7 @@
     loadFx(); setInterval(loadFx, 6 * 3600e3);
     loadFng(); setInterval(loadFng, 15 * 60e3);
     loadFr3(); setInterval(loadFr3, 5 * 60e3);
+    liqStart();
     pollUpbit(); setInterval(pollUpbit, 4000);
     await loadChart();
     setInterval(() => { if (document.hidden) return; if ($("vTrade").classList.contains("on")) renderTrades(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vMarket").classList.contains("on")) renderKp(); if ($("vHome").classList.contains("on")) { renderOpen(); renderNews(); } if ($("vTeam").classList.contains("on")) renderTeamList(); if ($("vTRisk").classList.contains("on")) renderRiskLive(); if ($("vTMind").classList.contains("on")) { renderMindNow(); renderTilt(); } }, 3000);
