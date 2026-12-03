@@ -127,9 +127,13 @@ const Chart = (() => {
   // 최근 봉이 화면에 보기 좋게 들어오도록 (화면 폭에 맞춰 봉 간격 조절)
   let moved = false;
   function fitRecent() {
-    const w = el.clientWidth || 600;
-    chart.timeScale().applyOptions({ barSpacing: Math.max(2.5, Math.min(9, w / 110)) });
-    chart.timeScale().scrollToPosition(8, false);
+    const w = el.clientWidth;
+    if (!w) return; // 차트 탭이 안 보일 때는 계산하지 않음 (보일 때 다시 맞춤)
+    const sp = Math.max(w < 700 ? 5.5 : 2.5, Math.min(9, w / 110)); // 폰에서는 캔들을 두껍게 (2026-12-03 사용자 요청)
+    chart.timeScale().applyOptions({ barSpacing: sp });
+    // 폰: 앞으로 그려지는 구름(26봉)이 화면 절반을 차지하지 않게, 마지막 캔들 오른쪽은 6봉만 비움
+    if (w < 700 && bars.length) { const to = bars.length - 1 + 6, cnt = (w - (chart.priceScale("right").width() || 60)) / sp; chart.timeScale().setVisibleLogicalRange({ from: to - cnt, to }); }
+    else chart.timeScale().scrollToPosition(8, false);
   }
   function recalc(full) {
     if (!bars.length) return;
