@@ -1624,14 +1624,17 @@
       return `${base} · 7일 동안 고래는 롱 ${s.dw7 > 0 ? "늘리고" : "줄이고"}, 전체는 롱 ${s.da7 > 0 ? "늘리는" : "줄이는"} 중 (서로 반대)`;
     return base;
   }
+  // BTC·ETH 는 버튼으로 바꿔 보기 (스크롤 줄이기, 마지막에 본 코인 기억) 2026-12-03 사용자 요청
+  let whCoin = Store.pref.get("whCoin", "BTC");
   function renderWhale() {
     const box = $("whBody"); if (!box) return;
+    if (!Market.COINS.includes(whCoin)) whCoin = Market.COINS[0];
     const okx = st.whaleSrc !== "binance";
     $("whSrc").textContent = okx ? "OKX 선물 · 롱 비중" : "바이낸스 선물 · 롱 비중 (OKX 자료를 못 받아 대신)";
     $("whNote").textContent = okx
       ? "고래 = OKX에서 미결제 포지션 규모 상위 5% 트레이더의 포지션 기준, 전체 = OKX 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일, 1시간마다 갱신돼요."
       : "고래 = 바이낸스 증거금 상위 20% 계좌의 포지션 기준, 전체 = 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일이에요.";
-    box.innerHTML = Market.COINS.map((c) => {
+    box.innerHTML = `<div class="seg" id="whSeg" style="margin-bottom:8px"></div>` + [whCoin].map((c) => {
       const s = whaleSum(c);
       if (!s) return `<div class="wh"><b>${c}</b> <span class="mut sm">불러오는 중…</span></div>`;
       return `<div class="wh"><div class="whTop"><b>${c}</b><span><i class="kW"></i>고래(${okx ? "상위 5%" : "상위 20%"}) 롱 <b>${s.w.toFixed(1)}%</b></span><span><i class="kA"></i>전체 롱 <b>${s.a.toFixed(1)}%</b></span></div>
@@ -1640,6 +1643,7 @@
           <tr><td>고래</td><td>${ppS(s.dw1)}</td><td>${ppS(s.dw7)}</td></tr><tr><td>전체</td><td>${ppS(s.da1)}</td><td>${ppS(s.da7)}</td></tr></table>
         <p class="mut sm whN">${whaleNote(s)}</p></div>`;
     }).join("");
+    seg($("whSeg"), Market.COINS.map((c) => [c, c]), whCoin, (v) => { whCoin = v; Store.pref.set("whCoin", v); renderWhale(); });
     box.querySelectorAll(".whC").forEach(drawWhale);
   }
   const whaleText = (c) => { const s = whaleSum(c); return s ? `고래 vs 개미(${st.whaleSrc === "binance" ? "바이낸스" : "OKX"} 선물 롱 비중): 고래(${whaleWho()} 포지션) ${s.w.toFixed(1)}% (24시간 ${ppS(s.dw1)}, 7일 ${ppS(s.dw7)}) · 전체 계좌 ${s.a.toFixed(1)}% (24시간 ${ppS(s.da1)}, 7일 ${ppS(s.da7)})` : "고래 vs 개미: 못 불러옴"; };
