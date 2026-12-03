@@ -229,6 +229,8 @@ body[data-v="vChart"] #topMain{display:none}
 .whC path{fill:none;stroke-width:2.2;stroke-linejoin:round}.whC .lW{stroke:var(--ac)}.whC .lA{stroke:#f5a524}
 .whC .dW{fill:var(--ac)}.whC .dA{fill:#f5a524}.whC .eW{fill:var(--ac);font-weight:700;font-size:12px}.whC .eA{fill:#f5a524;font-weight:700;font-size:12px}
 .whC .hl{stroke:var(--tx);stroke-width:1;opacity:.5}
+.whC .pt{font-family:var(--font);font-size:11.5px;font-weight:700}.whC .pW{fill:var(--ac)}.whC .pA{fill:#f5a524}
+.whC .fUp{fill:var(--up);opacity:.16;stroke:none}.whC .fDn{fill:var(--dn);opacity:.16;stroke:none}
 .whTip{position:absolute;top:0;display:flex;flex-direction:column;gap:1px;padding:5px 8px;border-radius:8px;background:var(--card2);border:1px solid var(--bd);font-size:11.5px;pointer-events:none;white-space:nowrap}.whTip i{display:inline-block;width:8px;height:3px;margin-right:4px;vertical-align:middle}
 .whN{margin:6px 0 0}
 .frGs{margin-top:12px;padding-top:10px;border-top:1px solid var(--bd)}.frGh{font-size:12px;font-weight:600;color:var(--mut);margin-bottom:4px}.frGh small{font-weight:500;margin-left:4px}
