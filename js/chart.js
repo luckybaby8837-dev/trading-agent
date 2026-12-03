@@ -268,7 +268,7 @@ const Chart = (() => {
   // 50% 선·유동성 선·시장 구조·초크 표시는 2026-11-26 사용자 요청으로 지움
   function rsiAxis(P, W) {
     ctx.fillStyle = css("--chart-bg");
-    ctx.fillRect(P.w + 1, P.ph - 7, W - P.w, P.h - P.ph + 6);
+    ctx.fillRect(P.w - 1, P.ph - 7, W - P.w + 1, P.h - P.ph + 6);
     ctx.strokeStyle = css("--bd"); ctx.beginPath(); ctx.moveTo(P.w, P.ph + 0.5); ctx.lineTo(W, P.ph + 0.5); ctx.stroke();
     ctx.font = "11px " + css("--mono"); ctx.fillStyle = css("--mut");
     for (const lv of [30, 70]) { const y = S.rsi.priceToCoordinate(lv); if (y != null) ctx.fillText(String(lv), P.w + 8, y + 4); }
@@ -319,7 +319,21 @@ const Chart = (() => {
     area(y70, P.ph, y70, css("--rsi-hi"));
     area(y30, y30, P.h, css("--rsi-lo"));
   }
+  // 차트를 위아래로 밀면 캔들이 RSI 칸까지 내려와 겹쳐 보여서, RSI 칸을 바탕색으로 가리고 RSI 선을 위에 다시 그림 (2026-12-03 사용자 요청)
+  function rsiLine(P) {
+    const r = ind.rsi, ts = chart.timeScale(), hi = css("--rsi-hi"), lo = css("--rsi-lo"), nm = css("--rsi");
+    ctx.lineWidth = 1.5; ctx.lineJoin = "round"; let prev = null;
+    for (let i = 0; i < r.length; i++) {
+      if (r[i] == null) { prev = null; continue; }
+      const x = ts.logicalToCoordinate(i);
+      if (x == null || x < -20 || x > P.w + 20) { prev = null; continue; }
+      const y = S.rsi.priceToCoordinate(r[i]); if (y == null) { prev = null; continue; }
+      if (prev) { ctx.strokeStyle = r[i] >= 70 ? hi : r[i] <= 30 ? lo : nm; ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(x, y); ctx.stroke(); }
+      prev = [x, y];
+    }
+  }
   function rsiGuides(P) {
+    ctx.fillStyle = css("--chart-bg"); ctx.fillRect(0, P.ph, P.w, P.h - P.ph);
     rsiFill(P);
     ctx.strokeStyle = css("--bd"); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, P.ph + 0.5); ctx.lineTo(P.w, P.ph + 0.5); ctx.stroke();
@@ -330,6 +344,7 @@ const Chart = (() => {
       ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(P.w, y); ctx.stroke(); ctx.globalAlpha = 1;
     }
     ctx.setLineDash([]);
+    rsiLine(P);
     ctx.font = "11px " + css("--mono");
     const v = ind.rsi[bars.length - 1];
     ctx.fillStyle = v >= 70 ? css("--rsi-hi") : v <= 30 ? css("--rsi-lo") : css("--mut");
