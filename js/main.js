@@ -1785,15 +1785,18 @@
       });
     }
   }
+  let lqCoin = Store.pref.get("lqCoin", "BTC"), etCoin = Store.pref.get("etCoin", "BTC");
   function renderLiq() {
     const box = $("lqBody"); if (!box) return;
+    if (!Market.COINS.includes(lqCoin)) lqCoin = Market.COINS[0];
     const cov = liqCover();
-    box.innerHTML = Market.COINS.map((c) => {
+    box.innerHTML = `<div class="segRow"><div class="seg" id="lqCoin"></div><div class="seg" id="lqRange"></div></div>` + [lqCoin].map((c) => {
       const l = liqSum(c, 0), s = liqSum(c, 1), lv = LIQ[c];
       const row = (name, v, cl) => `<span>${name}</span><div class="lqBar"><i class="${cl}" style="width:${Math.min(100, v / lv[0] * 100).toFixed(1)}%"></i></div><b class="${v >= lv[0] ? "dn" : ""}">${eok(v)} 달러</b>`;
       return `<div class="wh"><div class="whTop"><b>${c}</b><span>최근 1시간 · 알림 ${eok(lv[0])} / ${eok(lv[1])} 달러</span></div>
         <div class="lqR">${row("롱 청산", l, "l")}${row("숏 청산", s, "s")}</div><div class="brC" data-liq="${c}"></div></div>`;
-    }).join("") + `<div class="seg" id="lqRange" style="margin-top:10px"></div>`;
+    }).join("");
+    seg($("lqCoin"), Market.COINS.map((c) => [c, c]), lqCoin, (v) => { lqCoin = v; Store.pref.set("lqCoin", v); renderLiq(); });
     seg($("lqRange"), [["24시간", 1], ["7일", 7]], lqDays, (v) => { lqDays = v; renderLiq(); });
     box.querySelectorAll("[data-liq]").forEach((el) => {
       const c = el.dataset.liq, n = lqDays * 24;
@@ -1824,12 +1827,14 @@
     const box = $("etBody"); if (!box) return;
     const e = st.etf;
     if (!e) { box.innerHTML = `<span class="mut sm">불러오는 중…</span>`; return; }
-    box.innerHTML = Market.COINS.map((c) => {
+    if (!Market.COINS.includes(etCoin)) etCoin = Market.COINS[0];
+    box.innerHTML = `<div class="segRow"><div class="seg" id="etCoin"></div></div>` + [etCoin].map((c) => {
       const d = e[c]; if (!d || !d.length) return `<div class="wh"><b>${c}</b> <span class="mut sm">자료 없음</span></div>`;
       const last = d[d.length - 1], s5 = etfSum(d, 5), sa = etfSum(d, d.length);
       return `<div class="wh"><div class="whTop"><b>${c}</b><span>${md(last.t)} <b class="${sgn(last.v)}">${eokS(last.v)}</b></span><span>최근 5일 <b class="${sgn(s5)}">${eokS(s5)}</b></span><span>${d.length}일 <b class="${sgn(sa)}">${eokS(sa)}</b></span></div>
         <div class="brC" data-etf="${c}"></div></div>`;
     }).join("");
+    seg($("etCoin"), Market.COINS.map((c) => [c, c]), etCoin, (v) => { etCoin = v; Store.pref.set("etCoin", v); renderEtf(); });
     box.querySelectorAll("[data-etf]").forEach((el) => {
       const d = e[el.dataset.etf];
       drawBars(el, d.map((x) => ({ a: Math.max(0, x.v), b: Math.max(0, -x.v), tip: `<b>${md(x.t)}</b><span class="${sgn(x.v)}">${x.v >= 0 ? "들어옴" : "나감"} ${eok(x.v)} 달러</span>` })),
