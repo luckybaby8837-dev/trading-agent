@@ -1740,30 +1740,67 @@
     // 연결돼 있던 분 표시 (꺼져 있던 시간은 그래프에서 흐리게)
     setInterval(() => { if (Object.values(liqOn).some(Boolean)) { liqB(minOf(Date.now())).on = 1; liqSave(); } }, 20e3);
   }
+  // 지난 시간은 코인마켓캡 전체 거래소 1시간 청산(최근 7일)으로 채움. 브라우저에서 못 받아서 GitHub가 1시간마다 받아 둔 liq.json 을 읽음 (2026-12-03 사용자 요청)
+  const LIQH_URL = "https://raw.githubusercontent.com/luckybaby8837-dev/trading-agent/data/liq.json";
+  st.liqH = null;
+  let liqHAt = 0, lqDays = 1;
+  async function loadLiqH() {
+    if (Date.now() - liqHAt < 10 * 60e3) return;
+    liqHAt = Date.now();
+    try { const r = await fetch(LIQH_URL + "?t=" + Math.floor(Date.now() / 300e3)); if (r.ok) { st.liqH = await r.json(); liqHAlarm(); } else liqHAt = 0; } catch { liqHAt = 0; }
+  }
+  // 시간 → {l, s, src}. 끝난 시간은 코인마켓캡(전체 거래소), 지금 시간·자료가 아직 없는 시간은 앱이 모은 값(3곳)
+  function liqHours(c, n) {
+    const hr = Math.floor(minOf(Date.now()) / 60), cm = new Map(), arr = (st.liqH && st.liqH[c]) || [];
+    for (const x of arr) cm.set(Math.floor(x.t / 3600e3), x);
+    const lastCm = arr.length ? Math.floor(arr[arr.length - 1].t / 3600e3) : -1, out = [];
+    for (let h = hr - n + 1; h <= hr; h++) {
+      let a = 0, b = 0, on = 0;
+      for (let mi = h * 60; mi < h * 60 + 60; mi++) { const x = liq[mi]; if (x) { a += x[c][0]; b += x[c][1]; if (x.on) on++; } }
+      const x = cm.get(h);
+      if (x && h < lastCm) out.push({ h, l: x.l, s: x.s, src: "cmc" });
+      else if (x && x.l + x.s >= a + b) out.push({ h, l: x.l, s: x.s, src: "cmc" });
+      else out.push({ h, l: a, s: b, src: on >= (h === hr ? 1 : 30) ? "app" : "none" });
+    }
+    return out;
+  }
+  // 코인마켓캡 자료로 본 지난 1시간이 기준을 넘었으면 알림 (앱이 꺼져 있었던 동안 놓친 것, 3시간 안 것만)
+  function liqHAlarm() {
+    const hr = Math.floor(minOf(Date.now()) / 60);
+    for (const c of Market.COINS) for (const x of liqHours(c, 4)) {
+      if (x.src !== "cmc" || x.h < hr - 3) continue;
+      [x.l, x.s].forEach((v, i) => {
+        const lv = LIQ[c].filter((y) => v >= y).length; if (!lv) return;
+        const k = `liqAlH_${c}_${i}_${lv}`; if (+Store.pref.get(k, 0) >= x.h) return;
+        Store.pref.set(k, x.h);
+        notifyMe(`${c} ${i ? "숏" : "롱"} ${lv > 1 ? "초대량" : "대량"} 청산`, `${new Date(x.h * 3600e3).getHours()}시대 1시간 ${eok(v)} 달러 (전체 거래소)`, `liqH_${c}_${i}`);
+      });
+    }
+  }
   function renderLiq() {
     const box = $("lqBody"); if (!box) return;
-    const hr = Math.floor(minOf(Date.now()) / 60), cov = liqCover();
+    const cov = liqCover();
     box.innerHTML = Market.COINS.map((c) => {
       const l = liqSum(c, 0), s = liqSum(c, 1), lv = LIQ[c];
       const row = (name, v, cl) => `<span>${name}</span><div class="lqBar"><i class="${cl}" style="width:${Math.min(100, v / lv[0] * 100).toFixed(1)}%"></i></div><b class="${v >= lv[0] ? "dn" : ""}">${eok(v)} 달러</b>`;
       return `<div class="wh"><div class="whTop"><b>${c}</b><span>최근 1시간 · 알림 ${eok(lv[0])} / ${eok(lv[1])} 달러</span></div>
         <div class="lqR">${row("롱 청산", l, "l")}${row("숏 청산", s, "s")}</div><div class="brC" data-liq="${c}"></div></div>`;
-    }).join("");
+    }).join("") + `<div class="seg" id="lqRange" style="margin-top:10px"></div>`;
+    seg($("lqRange"), [["24시간", 1], ["7일", 7]], lqDays, (v) => { lqDays = v; renderLiq(); });
     box.querySelectorAll("[data-liq]").forEach((el) => {
-      const c = el.dataset.liq, items = [];
-      for (let h = hr - 23; h <= hr; h++) {
-        let a = 0, b = 0, on = 0;
-        for (let mi = h * 60; mi < h * 60 + 60; mi++) { const x = liq[mi]; if (x) { a += x[c][0]; b += x[c][1]; if (x.on) on++; } }
-        const hh = new Date(h * 3600e3).getHours();
-        items.push({ a, b, off: on < (h === hr ? 1 : 30), tip: `<b>${hh}시대${on < 30 ? " · 앱 꺼져 있던 시간 많음" : ""}</b><span><i class="kL"></i>롱 청산 ${eok(a)} 달러</span><span><i class="kS"></i>숏 청산 ${eok(b)} 달러</span>` });
-      }
-      drawBars(el, items, { H: 100, ca: "bL", cb: "bS", yt: ["", ""], line: LIQ[c][0], xl: ["24시간 전", "12시간 전", "지금"] });
+      const c = el.dataset.liq, n = lqDays * 24;
+      const items = liqHours(c, n).map((x) => {
+        const d = new Date(x.h * 3600e3), when = `${lqDays > 1 ? md(d.getTime()) + " " : ""}${d.getHours()}시대`;
+        const src = x.src === "cmc" ? "전체 거래소" : x.src === "app" ? "앱이 모은 값 · 3곳" : "자료 없음";
+        return { a: x.l, b: x.s, off: x.src === "none", tip: `<b>${when} · ${src}</b><span><i class="kL"></i>롱 청산 ${eok(x.l)} 달러</span><span><i class="kS"></i>숏 청산 ${eok(x.s)} 달러</span>` };
+      });
+      drawBars(el, items, { H: 100, ca: "bL", cb: "bS", yt: ["", ""], line: LIQ[c][0], xl: lqDays > 1 ? ["7일 전", "3일 전", "지금"] : ["24시간 전", "12시간 전", "지금"] });
     });
-    $("lqNote").textContent = `바이낸스·바이비트·OKX 선물 청산 합계예요. 앱이 열려 있는 동안만 모여요 (꺼져 있던 시간은 흐리게).`
+    $("lqNote").textContent = `위 "최근 1시간"은 앱이 바이낸스·바이비트·OKX에서 실시간으로 모은 값이에요 (바이낸스는 1초에 1건만 알려줘서 조금 적게 잡혀요).`
       + (cov < 55 ? ` 지금은 최근 1시간 중 ${cov}분만 모였어요.` : "")
-      + ` 1시간 합계가 BTC 1억 달러(ETH 5천만)를 넘으면 알림, 2억(ETH 1억)을 넘으면 한 번 더 와요. 바이낸스는 1초에 1건만 알려줘서 실제보다 조금 적게 잡혀요.`;
+      + ` 그래프의 지난 시간은 코인마켓캡의 전체 거래소 합계(1시간마다 갱신)로 채워요. 1시간 합계가 BTC 1억 달러(ETH 5천만)를 넘으면 알림, 2억(ETH 1억)을 넘으면 한 번 더 와요.`;
   }
-  const liqText = (c) => `청산(최근 1시간, 바이낸스·바이비트·OKX): 롱 ${eok(liqSum(c, 0))} 달러 · 숏 ${eok(liqSum(c, 1))} 달러 (앱이 모은 ${liqCover()}분 기준)`;
+  const liqText = (c) => { const d = liqHours(c, 24).filter((x) => x.src === "cmc"), l = d.reduce((a, x) => a + x.l, 0), s = d.reduce((a, x) => a + x.s, 0); return `청산: 최근 1시간(바이낸스·바이비트·OKX 실시간) 롱 ${eok(liqSum(c, 0))} 달러 · 숏 ${eok(liqSum(c, 1))} 달러 / 최근 24시간(전체 거래소) 롱 ${eok(l)} 달러 · 숏 ${eok(s)} 달러`; };
 
   // 미국 현물 ETF 하루 순유입 (코인마켓캡). 브라우저에서 못 받아서 GitHub가 1시간마다 받아 둔 파일(data 브랜치 etf.json)을 읽음. 2026-12-03 사용자 요청
   const ETF_URL = "https://raw.githubusercontent.com/luckybaby8837-dev/trading-agent/data/etf.json";
@@ -1917,7 +1954,7 @@
     draw(); await Promise.all([loadLsr(), loadFr3()]); draw();
   }
   async function trendText() {
-    await Promise.all([loadLsr(), loadWhale(), loadEtf()]);
+    await Promise.all([loadLsr(), loadWhale(), loadEtf(), loadLiqH()]);
     const lines = [`트렌드팀 자료 · 기준 ${new Date().toLocaleString("ko-KR")}`,
       "부탁: 매수/매도 지시 말고, 큰 흐름(주봉·일봉)과 시장 분위기(과열/공포 신호)를 정리해 주세요. 제 방식은 4시간봉 이상 스윙, 큰 추세 매매예요.", ""];
     for (const c of Market.COINS) {
@@ -2070,7 +2107,7 @@
         ${j.no.map((x) => `<div class="chk warn"><i>!</i><span>${esc(x)}</span></div>`).join("")}</div>`;
     }).join("") : `<div class="empty">진행 중인 선물 포지션이 없어요.</div>`;
   }
-  function renderMarket() { renderFng(); renderKp(); renderTTrend(); renderEvents(); renderWhale(); loadWhale().then(renderWhale); renderLiq(); renderEtf(); loadEtf().then(renderEtf); }
+  function renderMarket() { renderFng(); renderKp(); renderTTrend(); renderEvents(); renderWhale(); loadWhale().then(renderWhale); renderLiq(); loadLiqH().then(renderLiq); renderEtf(); loadEtf().then(renderEtf); }
   function renderRisk() {
     const c = riskCfg();
     $("rkCPer").value = c.per; $("rkCDay").value = c.day; $("rkCLev").value = c.lev;
@@ -2324,7 +2361,7 @@
     loadFx(); setInterval(loadFx, 6 * 3600e3);
     loadFng(); setInterval(loadFng, 15 * 60e3);
     loadFr3(); setInterval(loadFr3, 5 * 60e3);
-    liqStart();
+    liqStart(); loadLiqH(); setInterval(loadLiqH, 15 * 60e3);
     pollUpbit(); setInterval(pollUpbit, 4000);
     await loadChart();
     setInterval(() => { if (document.hidden) return; if ($("vTrade").classList.contains("on")) renderTrades(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vMarket").classList.contains("on")) renderKp(); if ($("vHome").classList.contains("on")) { renderOpen(); renderNews(); } if ($("vTeam").classList.contains("on")) renderTeamList(); if ($("vTRisk").classList.contains("on")) renderRiskLive(); if ($("vTMind").classList.contains("on")) { renderMindNow(); renderTilt(); } }, 3000);

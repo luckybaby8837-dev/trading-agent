@@ -1,6 +1,7 @@
 # 앱이 브라우저에서 바로 못 받는 시장 자료를 받아 out/ 에 JSON 으로 저장 (GitHub Actions 가 1시간마다 실행)
 # - fng.json: 코인마켓캡 공포·탐욕 지수
 # - etf.json: 미국 현물 ETF 하루 순유입 (BTC, ETH)
+# - liq.json: 전체 거래소 1시간 청산 (BTC, ETH, 7일)
 # - okx.json: OKX 상위 5% 트레이더(포지션 규모 기준) 롱:숏 포지션 비율, 전체 계좌 롱:숏 비율 (4시간 단위 약 30일)
 import json, os, time, urllib.request
 
@@ -58,6 +59,18 @@ try:
     ok += 1
 except Exception as e:
     print("etf 실패", e)
+
+# liq.json: 코인마켓캡 전체 거래소 1시간 청산 금액 (최근 7일, BTC=1, ETH=1027, 달러=2781)
+try:
+    out = {"src": "coinmarketcap", "at": now}
+    for c, cid in [("BTC", 1), ("ETH", 1027)]:
+        b = get(f"https://api.coinmarketcap.com/data-api/v3/liquidations/chart?range=7d&coinIds={cid}&convertId=2781")["data"]["bars"]
+        out[c] = [{"t": int(x["timestamp"]) * 1000, "l": round(float(x["totalLongs"])), "s": round(float(x["totalShorts"]))} for x in b]
+        assert out[c]
+    json.dump(out, open("out/liq.json", "w"))
+    ok += 1
+except Exception as e:
+    print("liq 실패", e)
 
 print("저장", os.listdir("out"))
 if not ok:
