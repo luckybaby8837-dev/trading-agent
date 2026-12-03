@@ -1574,49 +1574,42 @@
     return { w, a, dw1: df(w, agoV(d.w, 24)), da1: df(a, agoV(d.a, 24)), dw7: df(w, agoV(d.w, 168)), da7: df(a, agoV(d.a, 168)), at: d.w[d.w.length - 1].t };
   }
   const ppS = (v) => (v == null ? "—" : (v >= 0 ? "+" : "") + v.toFixed(1) + "%p");
-  // 고래 그래프: 고래·전체를 위아래 두 칸으로 나눠 각자 눈금을 맞춤 (움직임이 잘 보이게, 2026-12-03 사용자 요청)
-  // 50%보다 위(롱이 많음)는 초록, 아래(숏이 많음)는 빨강으로 칠함. 누르면 그 시점 값
+  // 고래 그래프: 두 선을 한 칸에, 높이를 예전의 2배로 하고 눈금을 촘촘하게 (2026-12-03 사용자 요청)
+  // 50%보다 위(롱이 많음)는 옅은 초록, 아래(숏이 많음)는 옅은 빨강 바탕. 누르면 그 시점 값
   const md = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
   function drawWhale(el) {
     const c = el.dataset.c, d = st.whale[c]; if (!d) return;
-    const W = Math.max(260, el.clientWidth || 320), L = 40, R = 48, pw = W - L - R, ph = 92, gap = 34, T0 = 20, H = T0 + ph * 2 + gap + 22;
+    const W = Math.max(260, el.clientWidth || 320), H = 300, L = 36, R = 48, T = 10, B = 20, pw = W - L - R, ph = H - T - B;
+    const vals = [...d.w, ...d.a].map((x) => x.v), mn = Math.min(...vals), mx = Math.max(...vals), span = Math.max(mx - mn, 4);
+    const step = [1, 2, 5, 10].find((s) => span / s <= 9) || 10, pad = span * 0.06;
+    const lo = Math.max(0, Math.floor((mn - pad) / step) * step), hi = Math.min(100, Math.ceil((mx + pad) / step) * step);
     const t0 = Math.min(d.w[0].t, d.a[0].t), t1 = Math.max(d.w[d.w.length - 1].t, d.a[d.a.length - 1].t);
-    const X = (t) => L + (t - t0) / (t1 - t0 || 1) * pw;
-    const panels = [[d.w, "W", `고래 (${whaleWho()}) 롱 비중`], [d.a, "A", "전체 계좌 롱 비중"]].map(([arr, k, name], n) => {
-      const T = T0 + n * (ph + gap), vs = arr.map((x) => x.v), mn = Math.min(...vs), mx = Math.max(...vs), span = Math.max(mx - mn, 2);
-      const step = [0.5, 1, 2, 5, 10].find((s) => span / s <= 4) || 10, pad = span * 0.12;
-      const lo = Math.floor((mn - pad) / step) * step, hi = Math.ceil((mx + pad) / step) * step;
-      const Y = (v) => T + (hi - v) / (hi - lo) * ph;
-      return { arr, k, name, T, Y, lo, hi, step };
-    });
-    let g = "";
-    for (const p of panels) {
-      const { arr, k, name, T, Y, lo, hi, step } = p, id = `wc${c}${k}`;
-      g += `<text x="${L}" y="${T - 7}" class="pt p${k}">${name}</text>`;
-      for (let v = lo; v <= hi + 1e-9; v += step) if (Math.abs(v - 50) > 1e-9) g += `<line x1="${L}" x2="${L + pw}" y1="${Y(v)}" y2="${Y(v)}" class="g"/><text x="${L - 6}" y="${Y(v) + 3.5}" class="ya">${+v.toFixed(1)}%</text>`;
-      const y50 = Math.max(T, Math.min(T + ph, Y(50))), line = arr.map((q, i) => `${i ? "L" : "M"}${X(q.t).toFixed(1)},${Y(q.v).toFixed(1)}`).join("");
-      const area = `${line}L${X(arr[arr.length - 1].t).toFixed(1)},${y50}L${X(arr[0].t).toFixed(1)},${y50}Z`;
-      g += `<clipPath id="${id}u"><rect x="${L}" y="${T}" width="${pw}" height="${y50 - T}"/></clipPath><clipPath id="${id}d"><rect x="${L}" y="${y50}" width="${pw}" height="${T + ph - y50}"/></clipPath>`
-        + `<path d="${area}" class="fUp" clip-path="url(#${id}u)"/><path d="${area}" class="fDn" clip-path="url(#${id}d)"/>`;
-      if (lo < 50 && hi > 50) g += `<line x1="${L}" x2="${L + pw}" y1="${Y(50)}" y2="${Y(50)}" class="g50"/><text x="${L - 6}" y="${Y(50) + 3.5}" class="ya y50">50%</text>`;
-      const last = arr[arr.length - 1];
-      g += `<path d="${line}" class="l${k}"/><circle cx="${X(last.t)}" cy="${Y(last.v)}" r="3.5" class="d${k}"/><text x="${L + pw + 6}" y="${Y(last.v) + 4}" class="e${k}">${last.v.toFixed(1)}%</text>`;
-    }
+    const X = (t) => L + (t - t0) / (t1 - t0 || 1) * pw, Y = (v) => T + (hi - v) / (hi - lo) * ph;
+    const path = (arr) => arr.map((p, k) => `${k ? "L" : "M"}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
+    const y50 = Math.max(T, Math.min(T + ph, Y(50)));
+    let g = `<rect x="${L}" y="${T}" width="${pw}" height="${y50 - T}" class="bgUp"/><rect x="${L}" y="${y50}" width="${pw}" height="${T + ph - y50}" class="bgDn"/>`;
+    for (let v = lo; v <= hi; v += step) if (v !== 50) g += `<line x1="${L}" x2="${L + pw}" y1="${Y(v)}" y2="${Y(v)}" class="g"/><text x="${L - 6}" y="${Y(v) + 3.5}" class="ya">${v}%</text>`;
+    if (lo < 50 && hi > 50) g += `<line x1="${L}" x2="${L + pw}" y1="${Y(50)}" y2="${Y(50)}" class="g50"/><text x="${L - 6}" y="${Y(50) + 3.5}" class="ya y50">50%</text>`;
     const xs = [t0, t0 + (t1 - t0) / 2, t1].map((t, k) => `<text x="${X(t)}" y="${H - 5}" class="xa" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">${k === 2 ? "지금" : md(t)}</text>`).join("");
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}${xs}
-      <g class="hv" style="display:none"><line y1="${T0}" y2="${T0 + ph * 2 + gap}" class="hl"/><circle r="4" class="dW"/><circle r="4" class="dA"/></g></svg><div class="whTip" hidden></div>`;
+    const lw = d.w[d.w.length - 1], la = d.a[d.a.length - 1];
+    let yw = Y(lw.v), ya = Y(la.v);
+    if (Math.abs(yw - ya) < 14) { const mid = (yw + ya) / 2, up = lw.v > la.v; yw = mid + (up ? -7 : 7); ya = mid + (up ? 7 : -7); }
+    const end = `<circle cx="${X(lw.t)}" cy="${Y(lw.v)}" r="3.5" class="dW"/><circle cx="${X(la.t)}" cy="${Y(la.v)}" r="3.5" class="dA"/>
+      <text x="${L + pw + 6}" y="${yw + 4}" class="eW">${lw.v.toFixed(1)}%</text><text x="${L + pw + 6}" y="${ya + 4}" class="eA">${la.v.toFixed(1)}%</text>`;
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}${xs}<path d="${path(d.a)}" class="lA"/><path d="${path(d.w)}" class="lW"/>${end}
+      <g class="hv" style="display:none"><line y1="${T}" y2="${T + ph}" class="hl"/><circle r="4" class="dW"/><circle r="4" class="dA"/></g></svg><div class="whTip" hidden></div>`;
     const svg = el.querySelector("svg"), hv = svg.querySelector(".hv"), tip = el.querySelector(".whTip");
     const near = (arr, t) => arr.reduce((b, p) => (Math.abs(p.t - t) < Math.abs(b.t - t) ? p : b), arr[0]);
     const show = (ev) => {
       const r = svg.getBoundingClientRect(), x = Math.max(L, Math.min(L + pw, ev.clientX - r.left)), t = t0 + (x - L) / pw * (t1 - t0);
       const pw_ = near(d.w, t), pa = near(d.a, t), xx = X(pw_.t);
       hv.style.display = ""; hv.querySelector("line").setAttribute("x1", xx); hv.querySelector("line").setAttribute("x2", xx);
-      const [c1, c2] = hv.querySelectorAll("circle"); c1.setAttribute("cx", xx); c1.setAttribute("cy", panels[0].Y(pw_.v)); c2.setAttribute("cx", X(pa.t)); c2.setAttribute("cy", panels[1].Y(pa.v));
+      const [c1, c2] = hv.querySelectorAll("circle"); c1.setAttribute("cx", xx); c1.setAttribute("cy", Y(pw_.v)); c2.setAttribute("cx", X(pa.t)); c2.setAttribute("cy", Y(pa.v));
       const dt = new Date(pw_.t);
       tip.hidden = false;
       tip.innerHTML = `<b>${md(pw_.t)} ${String(dt.getHours()).padStart(2, "0")}시</b><span><i class="kW"></i>고래 ${pw_.v.toFixed(1)}%</span><span><i class="kA"></i>전체 ${pa.v.toFixed(1)}%</span>`;
       tip.style.left = Math.min(W - tip.offsetWidth - 2, Math.max(2, xx - tip.offsetWidth / 2)) + "px";
-      tip.style.top = (ev.clientY - r.top > H / 2 ? 0 : T0 + ph + gap) + "px";
+      tip.style.top = (ev.clientY - r.top < H / 2 ? H - B - tip.offsetHeight - 4 : 0) + "px";
     };
     const hide = () => { hv.style.display = "none"; tip.hidden = true; };
     svg.addEventListener("pointerdown", show); svg.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) show(e); });
