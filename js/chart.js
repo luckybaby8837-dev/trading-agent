@@ -30,7 +30,7 @@ const Chart = (() => {
     add(p * (1 - BAND), "");
   }
   let bandP = 0;
-  // 공포지수 (코인마켓캡, 2023년 6월부터 하루 1개 — data 브랜치 fng.json의 hist). 5 이하인 날을 차트 배경에 칠함 (2026-12-05 사용자 요청)
+  // 공포지수 (data 브랜치 fng.json의 hist: 2020~2023-06 alternative.me, 그 뒤 코인마켓캡, 하루 1개). 5 이하인 날을 차트 배경에 칠함 (2026-12-05 사용자 요청)
   const FG_MAX = 5, FG_MID = 10; // 5 이하 빨강, 6~10 주황 (2026-12-05 사용자 요청)
   let fng = null, fngAt = 0, fngBusy = false;
   async function loadFng() {

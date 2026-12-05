@@ -1,5 +1,5 @@
 # 앱이 브라우저에서 바로 못 받는 시장 자료를 받아 out/ 에 JSON 으로 저장 (GitHub Actions 가 1시간마다 실행)
-# - fng.json: 코인마켓캡 공포·탐욕 지수 (hist: 2023년부터 하루 1개 [시각, 값] — 차트 공포 구간 표시용)
+# - fng.json: 코인마켓캡 공포·탐욕 지수 (hist: 하루 1개 [시각, 값] — 2020~2023-06은 alternative.me, 그 뒤는 코인마켓캡. 차트 공포 구간 표시용)
 # - etf.json: 미국 현물 ETF 하루 순유입 (BTC, ETH)
 # - liq.json: 전체 거래소 1시간 청산 (BTC, ETH, 7일)
 # - okx.json: OKX 상위 5% 트레이더(포지션 규모 기준) 롱:숏 포지션 비율, 전체 계좌 롱:숏 비율 (4시간 단위 약 30일)
@@ -18,7 +18,15 @@ try:
     d = get(f"https://api.coinmarketcap.com/data-api/v3/fear-greed/chart?start=1672531200&end={now}")["data"]["dataList"]
     d = [{"v": int(x["score"]), "t": int(x["timestamp"])} for x in d]
     assert d
-    json.dump({"src": "coinmarketcap", "v": d[-1]["v"], "t": d[-1]["t"], "list": d[-8:], "hist": [[x["t"], x["v"]] for x in d], "at": now}, open("out/fng.json", "w"))
+    hist = [[x["t"], x["v"]] for x in d]
+    # 코인마켓캡 기록(2023-06~) 이전은 alternative.me 지수로 채움 (2020년부터, 차트 공포 구간 표시용)
+    try:
+        alt = get("https://api.alternative.me/fng/?limit=0&format=json")["data"]
+        first = hist[0][0]
+        hist = sorted([int(x["timestamp"]), int(x["value"])] for x in alt if 1577836800 <= int(x["timestamp"]) < first) + hist
+    except Exception as e:
+        print("alternative.me 실패", e)
+    json.dump({"src": "coinmarketcap", "v": d[-1]["v"], "t": d[-1]["t"], "list": d[-8:], "hist": hist, "at": now}, open("out/fng.json", "w"))
     ok += 1
 except Exception as e:
     print("fng 실패", e)
