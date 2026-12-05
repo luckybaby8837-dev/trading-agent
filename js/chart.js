@@ -13,6 +13,7 @@ const Chart = (() => {
   let show = Store.pref.get("show", { ichi: true, bb: true, vol: true, rsi: true });
   if (show.band == null) show.band = true;
   if (show.dbl == null) show.dbl = true; // 내 눌림 진입
+  if (show.fg == null) show.fg = true; // 극도의 공포 구간 (2026-12-05 사용자 요청)
   for (const k of ["st", "pd", "ch", "lq"]) if (show[k] == null) show[k] = true; // 시장 구조 · 50% 선 · 초크 · 유동성 선
   // 2026-11 앱 간소화: 자동 표시는 기본으로 끔 (지표 메뉴에서 다시 켤 수 있음) — 한 번만 적용
   if (!Store.pref.get("slim1", false)) { for (const k of ["dbl", "st", "pd", "ch", "lq"]) show[k] = false; Store.pref.set("show", show); Store.pref.set("slim1", true); }
@@ -29,6 +30,47 @@ const Chart = (() => {
     add(p * (1 - BAND), "");
   }
   let bandP = 0;
+  // 공포지수 (alternative.me, 2018년부터 하루 1개). 10 이하인 날을 차트 배경에 칠함
+  const FG_MAX = 10;
+  let fng = null, fngAt = 0, fngBusy = false;
+  async function loadFng() {
+    if (fngBusy || (fng && Date.now() - fngAt < 3600e3)) return;
+    fngBusy = true;
+    try {
+      const j = await (await fetch("https://api.alternative.me/fng/?limit=0&format=json")).json();
+      const m = new Map();
+      for (const x of j.data || []) m.set(Math.floor(+x.timestamp / 86400), +x.value);
+      fng = m; fngAt = Date.now(); sig = "";
+    } catch {} finally { fngBusy = false; }
+  }
+  // 한 봉이 걸친 날들 중 가장 낮은 공포지수
+  function fngOf(t) {
+    if (!fng) return null;
+    const a = Math.floor(t / 864e5), b = Math.floor((t + ms() - 1) / 864e5);
+    let v = null;
+    for (let d = a; d <= b && d - a < 40; d++) { const x = fng.get(d); if (x != null && (v == null || x < v)) v = x; }
+    return v;
+  }
+  function fgPaint(P) {
+    if (!fng) return;
+    const n = bars.length, half = (chart.timeScale().options().barSpacing || 7) / 2, runs = [];
+    let r = null;
+    for (let i = 0; i < n; i++) {
+      const v = fngOf(bars[i].t);
+      if (v != null && v <= FG_MAX) { if (r && r.b === i - 1) { r.b = i; if (v < r.v) r.v = v; } else runs.push((r = { a: i, b: i, v })); }
+    }
+    const col = css("--dn") || "#e5484d";
+    ctx.save();
+    ctx.font = "11px " + css("--mono"); ctx.textAlign = "center";
+    for (const z of runs) {
+      const xa = X(bars[z.a].t), xb = X(bars[z.b].t);
+      if (xa == null || xb == null || xb < -20 || xa > P.w + 20) continue;
+      const x1 = xa - half, x2 = xb + half;
+      ctx.globalAlpha = 0.1; ctx.fillStyle = col; ctx.fillRect(x1, 0, x2 - x1, P.ph);
+      ctx.globalAlpha = 0.85; ctx.fillText(x2 - x1 > 46 ? "공포 " + z.v : String(z.v), (x1 + x2) / 2, 14);
+    }
+    ctx.restore();
+  }
   let log = Store.pref.get("log", true);
   let sig = "", raf = 0, liveT = 0;
 
@@ -177,6 +219,7 @@ const Chart = (() => {
       vis(S.rsi, show.rsi);
     }
     bandP = bars[n - 1].c; updateBand();
+    if (show.fg) loadFng();
     sig = "";
   }
   // 실시간 캔들 반영 (너무 잦은 재계산은 0.3초로 묶음)
@@ -234,6 +277,7 @@ const Chart = (() => {
     ctx.clearRect(0, 0, W, H);
     const P = pane();
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, P.w, P.h); ctx.clip();
+    if (show.fg) fgPaint(P);
     if (show.ichi) cloud(P);
     if (show.rsi) rsiGuides(P);
     ctx.beginPath(); ctx.rect(0, 0, P.w, P.ph); ctx.clip();
