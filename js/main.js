@@ -1056,6 +1056,11 @@
     if ($("hSet")) $("hSet").onclick = () => showView("vSet");
     $("curSym").textContent = sym;
   }
+  // 폰: 트레이딩뷰 앱이 링크를 가로채면서 /chart/?symbol= 의 코인을 무시하고 마지막 차트를 열어서, 코인이 주소에 들어간 종목 페이지로 엶 (2026-12-06 사용자 요청)
+  if (/Android|iPhone|iPad/i.test(navigator.userAgent)) document.querySelectorAll('.lk a[href*="tradingview.com/chart/?symbol=BYBIT"]').forEach((a) => {
+    const s = decodeURIComponent(a.href.split("symbol=")[1]).replace(":", "-");
+    a.href = `https://www.tradingview.com/symbols/${s}/`;
+  });
   function pickCoin(c) { setChart(c); }
   function renderTicks() {
     $("hTick").innerHTML = Market.COINS.map((c) => {
