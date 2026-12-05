@@ -37,9 +37,10 @@ const Chart = (() => {
     if (fngBusy || (fng && Date.now() - fngAt < 3600e3)) return;
     fngBusy = true;
     try {
-      const j = await (await fetch("https://raw.githubusercontent.com/luckybaby8837-dev/trading-agent/data/fng.json", { cache: "no-store" })).json();
+      const j = await (await fetch("https://raw.githubusercontent.com/luckybaby8837-dev/trading-agent/data/fng.json?h=" + Math.floor(Date.now() / 3600e3), { cache: "no-store" })).json();
       const m = new Map();
       for (const [t, v] of j.hist || []) { const d = Math.floor(t / 86400), o = m.get(d); m.set(d, o == null ? v : Math.min(o, v)); }
+      if (!m.size) return; // 기록이 아직 없으면 다음에 다시 받음
       fng = m; fngAt = Date.now(); sig = "";
     } catch {} finally { fngBusy = false; }
   }
