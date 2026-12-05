@@ -202,7 +202,7 @@
   }
   async function pollUpbit() {
     if (document.hidden) return;
-    try { st.upbit = await Market.upbit(); renderTop(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vMarket").classList.contains("on")) renderKp(); homeSoon(); } catch {}
+    try { st.upbit = await Market.upbit(st.trades.filter((t) => t.status === "open" && t.venue === "upbit").map((t) => t.coin)); renderTop(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vMarket").classList.contains("on")) renderKp(); homeSoon(); } catch {}
   }
   async function loadFx() {
     const f = await Market.usdkrw();

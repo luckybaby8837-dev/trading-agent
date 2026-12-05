@@ -80,10 +80,17 @@ const Market = (() => {
   const on = (kind, f) => handlers[kind].push(f);
 
   // 업비트 원화 시세 (현물)
-  async function upbit() {
-    const r = await fetch("https://api.upbit.com/v1/ticker?markets=" + COINS.map((c) => "KRW-" + c).concat("KRW-USDT").join(","));
-    const j = await r.json(), o = {};
-    for (const x of j) o[x.market.replace("KRW-", "")] = { price: x.trade_price, chg: x.signed_change_rate * 100 };
+  // extra: 업비트에서 들고 있는 알트코인 (진행 중 포지션 손익용, 2026-12-05 사용자 요청). 없는 종목이 섞이면 업비트가 통째로 거절해서 따로 받음
+  let bad = new Set();
+  async function upbit(extra = []) {
+    const get = async (list) => { const r = await fetch("https://api.upbit.com/v1/ticker?markets=" + list.map((c) => "KRW-" + c).join(",")); if (!r.ok) throw new Error(r.status); return r.json(); };
+    const o = {}, put = (j) => { for (const x of j) o[x.market.replace("KRW-", "")] = { price: x.trade_price, chg: x.signed_change_rate * 100 }; };
+    put(await get(COINS.concat("USDT")));
+    const ex = [...new Set(extra)].filter((c) => !COINS.includes(c) && c !== "USDT" && !bad.has(c));
+    if (ex.length) {
+      try { put(await get(ex)); }
+      catch { for (const c of ex) { try { put(await get([c])); } catch { bad.add(c); } } }
+    }
     return o;
   }
   // 달러 환율 (하루 단위 갱신되는 무료 환율)
