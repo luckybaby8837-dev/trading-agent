@@ -439,3 +439,4 @@ body.mkOpen{overflow:hidden}
 .segRow{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}.segRow .seg{margin:0}
 .nt{margin-top:6px}.nt summary{list-style:none;cursor:pointer;font-size:12.5px;color:var(--mut);padding:6px 0;-webkit-tap-highlight-color:transparent}
 .nt summary::-webkit-details-marker{display:none}.nt summary::before{content:"ⓘ ";}.nt[open] summary{color:var(--tx)}.nt p{margin:2px 0 0}
+#hOpen.fold .bline,#hOpen.fold .pnote{display:none}#hOpen.fold .item{padding-top:10px;padding-bottom:10px}

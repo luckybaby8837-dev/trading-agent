@@ -1079,11 +1079,16 @@
   }
   // full: 날짜 항상 표시 (상세 화면)
   const noteLine = (n, id, full) => `<div class="pn"><span class="pnT"><span class="mut">${!full && n.d === today() ? "" : esc(n.d.slice(5)) + " "}${esc(n.tm)}</span> ${esc(n.text)}</span>${id ? `<button class="pnDel" data-nd="${id}" data-at="${n.at}" aria-label="이 생각 지우기">✕</button>` : ""}</div>`;
+  // 진행 중 포지션 접기: 접으면 코인·손익·%만 보이고 근거·생각 칸은 숨김. 이 기기에서 기억 (2026-12-06 사용자 요청)
+  let openFold = !!Store.pref.get("openFold", false);
+  $("hOpenFold").onclick = () => { openFold = !openFold; Store.pref.set("openFold", openFold); foldOpen(); };
+  function foldOpen() { $("hOpen").classList.toggle("fold", openFold); $("hOpenFold").textContent = openFold ? "펼치기" : "접기"; }
   function renderOpen() {
     // 생각을 쓰는 중이면 다시 그리지 않음 (쓰던 글이 지워지지 않게)
     const typing = [...$("hOpen").querySelectorAll(".pnIn")].some((x) => x.value.trim() || document.activeElement === x);
     if (typing) return;
     const open = st.trades.filter((t) => t.status === "open");
+    $("hOpenFold").hidden = !open.length; foldOpen();
     const td = new Date(today()).getTime();
     $("hOpen").innerHTML = open.length ? open.map((t) => {
       const days = Math.max(1, Math.round((td - new Date(t.date).getTime()) / 864e5) + 1);
