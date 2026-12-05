@@ -10,6 +10,7 @@ const Market = (() => {
   };
   const COINS = ["BTC", "ETH"];
 
+  const BN_FROM = Date.UTC(2020, 0, 1), BN_IV = { "15m": "15m", "1h": "1h", "4h": "4h", "1d": "1d", "1w": "1w" };
   // before: 이 시각 이전 캔들만 (예전 차트 더 불러올 때)
   async function klines(coin, tf, count = 1000, before) {
     const iv = TF[tf].iv, out = new Map();
@@ -23,6 +24,20 @@ const Market = (() => {
       for (const k of rows) out.set(+k[0], { t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] });
       end = +rows[rows.length - 1][0] - 1;
       if (rows.length < need) break;
+    }
+    // 바이비트 기록이 끝나면(BTC 선물은 2020-03-23부터) 그 이전은 바이낸스 현물 캔들로 이어 붙임 — 2020년부터만 (2026-12-05 사용자 요청)
+    if (out.size < count && end > BN_FROM) {
+      try {
+        while (out.size < count && end > BN_FROM) {
+          const need = Math.min(1000, count - out.size);
+          const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${coin}USDT&interval=${BN_IV[tf]}&limit=${need}&endTime=${end}`);
+          const rows = r.ok ? await r.json() : [];
+          if (!rows.length) break;
+          for (const k of rows) if (+k[0] >= BN_FROM && !out.has(+k[0])) out.set(+k[0], { t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], bn: true });
+          end = +rows[0][0] - 1;
+          if (rows.length < need) break;
+        }
+      } catch {}
     }
     return [...out.values()].sort((a, b) => a.t - b.t);
   }
