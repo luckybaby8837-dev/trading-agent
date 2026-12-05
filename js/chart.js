@@ -31,7 +31,7 @@ const Chart = (() => {
   }
   let bandP = 0;
   // 공포지수 (코인마켓캡, 2023년 6월부터 하루 1개 — data 브랜치 fng.json의 hist). 5 이하인 날을 차트 배경에 칠함 (2026-12-05 사용자 요청)
-  const FG_MAX = 5;
+  const FG_MAX = 5, FG_MID = 10; // 5 이하 빨강, 6~10 주황 (2026-12-05 사용자 요청)
   let fng = null, fngAt = 0, fngBusy = false;
   async function loadFng() {
     if (fngBusy || (fng && Date.now() - fngAt < 3600e3)) return;
@@ -58,18 +58,25 @@ const Chart = (() => {
     let r = null;
     for (let i = 0; i < n; i++) {
       const v = fngOf(bars[i].t);
-      if (v != null && v <= FG_MAX) { if (r && r.b === i - 1) { r.b = i; if (v < r.v) r.v = v; } else runs.push((r = { a: i, b: i, v })); }
+      const lv = v == null ? 0 : v <= FG_MAX ? 2 : v <= FG_MID ? 1 : 0;
+      if (lv) { if (r && r.b === i - 1 && r.lv === lv) { r.b = i; if (v < r.v) r.v = v; } else runs.push((r = { a: i, b: i, v, lv })); }
     }
-    const col = css("--dn") || "#e5484d";
+    const cols = { 2: css("--dn") || "#e5484d", 1: css("--band") || "#e8a23d" };
     ctx.save();
     ctx.font = "11px " + css("--mono"); ctx.textAlign = "center";
+    const labels = [];
     for (const z of runs) {
       const xa = X(bars[z.a].t), xb = X(bars[z.b].t);
       if (xa == null || xb == null || xb < -20 || xa > P.w + 20) continue;
       const x1 = xa - half, x2 = xb + half;
-      ctx.globalAlpha = 0.1; ctx.fillStyle = col; ctx.fillRect(x1, 0, x2 - x1, P.ph);
-      ctx.globalAlpha = 0.85; ctx.fillText(x2 - x1 > 46 ? "공포 " + z.v : String(z.v), (x1 + x2) / 2, 14);
+      ctx.fillStyle = cols[z.lv];
+      ctx.globalAlpha = z.lv === 2 ? 0.14 : 0.12; ctx.fillRect(x1, 0, x2 - x1, P.ph);
+      const lb = { x: (x1 + x2) / 2, t: x2 - x1 > 46 ? "공포 " + z.v : String(z.v), lv: z.lv }, pv = labels[labels.length - 1];
+      if (pv && lb.x - pv.x < 16) { if (lb.lv > pv.lv) labels[labels.length - 1] = lb; } // 붙은 구간 숫자가 겹치면 빨강(더 낮은 쪽)만
+      else labels.push(lb);
     }
+    ctx.globalAlpha = 1;
+    for (const lb of labels) { ctx.fillStyle = cols[lb.lv]; ctx.fillText(lb.t, lb.x, 14); }
     ctx.restore();
   }
   let log = Store.pref.get("log", true);
