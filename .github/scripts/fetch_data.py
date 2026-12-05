@@ -1,5 +1,5 @@
 # 앱이 브라우저에서 바로 못 받는 시장 자료를 받아 out/ 에 JSON 으로 저장 (GitHub Actions 가 1시간마다 실행)
-# - fng.json: 코인마켓캡 공포·탐욕 지수
+# - fng.json: 코인마켓캡 공포·탐욕 지수 (hist: 2023년부터 하루 1개 [시각, 값] — 차트 공포 구간 표시용)
 # - etf.json: 미국 현물 ETF 하루 순유입 (BTC, ETH)
 # - liq.json: 전체 거래소 1시간 청산 (BTC, ETH, 7일)
 # - okx.json: OKX 상위 5% 트레이더(포지션 규모 기준) 롱:숏 포지션 비율, 전체 계좌 롱:숏 비율 (4시간 단위 약 30일)
@@ -15,10 +15,10 @@ now = int(time.time())
 ok = 0
 
 try:
-    d = get(f"https://api.coinmarketcap.com/data-api/v3/fear-greed/chart?start={now - 86400 * 8}&end={now}")["data"]["dataList"]
+    d = get(f"https://api.coinmarketcap.com/data-api/v3/fear-greed/chart?start=1672531200&end={now}")["data"]["dataList"]
     d = [{"v": int(x["score"]), "t": int(x["timestamp"])} for x in d]
     assert d
-    json.dump({"src": "coinmarketcap", "v": d[-1]["v"], "t": d[-1]["t"], "list": d[-8:], "at": now}, open("out/fng.json", "w"))
+    json.dump({"src": "coinmarketcap", "v": d[-1]["v"], "t": d[-1]["t"], "list": d[-8:], "hist": [[x["t"], x["v"]] for x in d], "at": now}, open("out/fng.json", "w"))
     ok += 1
 except Exception as e:
     print("fng 실패", e)

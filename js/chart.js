@@ -30,16 +30,16 @@ const Chart = (() => {
     add(p * (1 - BAND), "");
   }
   let bandP = 0;
-  // 공포지수 (alternative.me, 2018년부터 하루 1개). 10 이하인 날을 차트 배경에 칠함
+  // 공포지수 (코인마켓캡, 2023년 6월부터 하루 1개 — data 브랜치 fng.json의 hist). 5 이하인 날을 차트 배경에 칠함 (2026-12-05 사용자 요청)
   const FG_MAX = 5;
   let fng = null, fngAt = 0, fngBusy = false;
   async function loadFng() {
     if (fngBusy || (fng && Date.now() - fngAt < 3600e3)) return;
     fngBusy = true;
     try {
-      const j = await (await fetch("https://api.alternative.me/fng/?limit=0&format=json")).json();
+      const j = await (await fetch("https://raw.githubusercontent.com/luckybaby8837-dev/trading-agent/data/fng.json", { cache: "no-store" })).json();
       const m = new Map();
-      for (const x of j.data || []) m.set(Math.floor(+x.timestamp / 86400), +x.value);
+      for (const [t, v] of j.hist || []) { const d = Math.floor(t / 86400), o = m.get(d); m.set(d, o == null ? v : Math.min(o, v)); }
       fng = m; fngAt = Date.now(); sig = "";
     } catch {} finally { fngBusy = false; }
   }
