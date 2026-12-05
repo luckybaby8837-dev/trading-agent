@@ -122,6 +122,8 @@
     if (v === "vTrade" || v === "vJournal") Store.pref.set("recSub", v);
     document.querySelectorAll(".view").forEach((x) => x.classList.toggle("on", x.id === v));
     document.body.dataset.v = v;
+    // 당겨서 새로고침해도 보던 탭으로 돌아오게 (앱을 새로 열면 홈부터)
+    if (!isSub(v)) try { sessionStorage.setItem("tab", v); } catch {}
     scrollTo(0, 0);
     if (v === "vChart") fitChartView();
     if (v === "vHome") renderHome();
@@ -2394,12 +2396,16 @@
     await loadData();
     moveManual();
     renderHome();
+    let keep = ""; try { keep = sessionStorage.getItem("tab") || ""; } catch {}
+    if (keep === "vTrade" || keep === "vJournal") openRec(keep);
+    else if (keep === "vMarket") { lastTab = keep; showView(keep); }
     loadFx(); setInterval(loadFx, 6 * 3600e3);
     loadFng(); setInterval(loadFng, 15 * 60e3);
     loadFr3(); setInterval(loadFr3, 5 * 60e3);
     liqStart(); loadLiqH(); setInterval(loadLiqH, 15 * 60e3);
     pollUpbit(); setInterval(pollUpbit, 4000);
     await loadChart();
+    if (keep === "vChart") { lastTab = keep; showView(keep); }
     setInterval(() => { if (document.hidden) return; if ($("vTrade").classList.contains("on")) renderTrades(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vMarket").classList.contains("on")) renderKp(); if ($("vHome").classList.contains("on")) { renderOpen(); renderNews(); } if ($("vTeam").classList.contains("on")) renderTeamList(); if ($("vTRisk").classList.contains("on")) renderRiskLive(); if ($("vTMind").classList.contains("on")) { renderMindNow(); renderTilt(); } }, 3000);
   })();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => Chart.retheme());
