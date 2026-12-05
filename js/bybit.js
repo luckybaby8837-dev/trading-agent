@@ -89,23 +89,25 @@ const Bybit = (() => {
   // 지갑 잔고(USD, 미실현 포함). 통합계정 → 안 되면 선물계정
   let equity = Store.pref.get("bybitEq", null);
   async function wallet() {
-    let v = null;
+    let v = null, w = null;
     for (const accountType of ["UNIFIED", "CONTRACT"]) {
       try {
         const r = await get("/v5/account/wallet-balance", { accountType });
         const a = (r.list || [])[0];
         if (!a) continue;
         v = +a.totalEquity || (a.coin || []).reduce((s, c) => s + (+c.usdValue || (c.coin === "USDT" ? +c.equity : 0) || 0), 0);
+        // 미실현 뺀 잔고: 홈에서 지금 가격의 미실현을 실시간으로 더하려고 따로 둠
+        w = +a.totalWalletBalance || (a.coin || []).reduce((s, c) => s + (c.coin === "USDT" ? +c.walletBalance || 0 : 0), 0) || null;
         if (v) break;
       } catch {}
     }
     if (v == null) return false;
     const changed = !equity || Math.abs(equity.v - v) > 0.005;
-    equity = { v, at: Date.now() }; Store.pref.set("bybitEq", equity);
+    equity = { v, w, at: Date.now() }; Store.pref.set("bybitEq", equity);
     // 다른 기기(열쇠 없는 PC)에서도 보이게 동기화 기록으로 남김 (바뀌었거나 30분마다)
     try {
       const old = await Store.get("legacy", "bybit_snapshot");
-      if (!old || Math.abs((old.v || 0) - v) > 0.5 || Date.now() - (old.at || 0) > 30 * 60e3) await Store.put("legacy", { id: "bybit_snapshot", v: Math.round(v * 100) / 100, at: Date.now() });
+      if (!old || Math.abs((old.v || 0) - v) > 0.5 || Date.now() - (old.at || 0) > 30 * 60e3) await Store.put("legacy", { id: "bybit_snapshot", v: Math.round(v * 100) / 100, w: w == null ? null : Math.round(w * 100) / 100, at: Date.now() });
     } catch {}
     return changed;
   }

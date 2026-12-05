@@ -1006,7 +1006,7 @@
   // 업비트 자산 = 원화 + 코인 수량 × 지금 업비트 가격 (PC가 남긴 잔고 기록으로 계산, 폰에서도 보임)
   function bybitEquity() {
     if (Bybit.equity) return Bybit.equity;
-    const s = st.bbSnap; return s && s.v ? { v: s.v, at: s.at } : null;
+    const s = st.bbSnap; return s && s.v ? { v: s.v, w: s.w, at: s.at } : null;
   }
   // 직접 넣은 자산 금액: 동기화되는 기록(legacy/manual_assets)에 두고, 예전 기기 저장값은 처음 한 번 옮김
   const mget = (k) => (st.manual && st.manual[k] != null ? st.manual[k] : Store.pref.get(k, "")) || "";
@@ -1030,10 +1030,16 @@
   function renderHero() {
     const closed = st.trades.filter((t) => t.status === "closed");
     const mPl = sumPnl(closed.filter((t) => pnlDay(t).startsWith(tradeDay().slice(0, 7)))), pl = sumPnl(closed);
-    let un = 0, unB = 0, unU = 0;
-    for (const t of st.trades.filter((x) => x.status === "open")) { const lp = livePrice(t), p = lp ? tradePnl(t, lp) : null, c = p == null ? null : conv(p, curOf(t)); if (c != null) { un += c; if (t.venue === "upbit") unU += c; else unB += c; } }
+    let un = 0, unB = 0, unU = 0, unBu = 0, bbOpen = 0, bbMiss = false;
+    for (const t of st.trades.filter((x) => x.status === "open")) {
+      const lp = livePrice(t), p = lp ? tradePnl(t, lp) : null, c = p == null ? null : conv(p, curOf(t));
+      if (t.venue !== "upbit") { bbOpen++; if (p == null || curOf(t) !== "USD") bbMiss = true; else unBu += p; }
+      if (c != null) { un += c; if (t.venue === "upbit") unU += c; else unB += c; }
+    }
     const ubAuto = upbitEquity();
-    const bbAuto = bybitEquity(), bb = bbAuto ? bbAuto.v : +mget("asBybit") || 0, ub = ubAuto != null ? ubAuto : +mget("asUpbit") || 0;
+    // 바이비트 자동 잔고 = 미실현 뺀 잔고 + 지금 가격의 미실현 (잔고는 5분마다라 미실현이 늦게 따라와서). 가격을 모르면 바이비트 값 그대로
+    const bbAuto = bybitEquity(), bbLive = bbAuto && bbAuto.w != null && !bbMiss && (bbOpen || Math.abs(bbAuto.v - bbAuto.w) < 0.01) ? bbAuto.w + unBu : null;
+    const bb = bbAuto ? (bbLive != null ? bbLive : bbAuto.v) : +mget("asBybit") || 0, ub = ubAuto != null ? ubAuto : +mget("asUpbit") || 0;
     const eqU = bb ? conv(bb, "USD") : 0, eqK = ub ? conv(ub, "KRW") : 0, has = !!(bb || ub);
     const eq = has && eqU != null && eqK != null ? eqU + eqK : null;
     // 바이비트 자동 잔고에는 미실현이 이미 들어 있음. 손으로 넣은 값엔 더해 줌
