@@ -81,16 +81,20 @@ const Market = (() => {
 
   // 업비트 원화 시세 (현물)
   // extra: 업비트에서 들고 있는 알트코인 (진행 중 포지션 손익용, 2026-12-05 사용자 요청). 없는 종목이 섞이면 업비트가 통째로 거절해서 따로 받음
-  let bad = new Set();
+  // 업비트가 "없는 종목"(404)이라고 한 코인만 빼고, 잠깐 막힘(429)·연결 오류는 다음에 다시 시도 (2026-12-06 고침)
+  let bad = new Set(), last = {};
   async function upbit(extra = []) {
-    const get = async (list) => { const r = await fetch("https://api.upbit.com/v1/ticker?markets=" + list.map((c) => "KRW-" + c).join(",")); if (!r.ok) throw new Error(r.status); return r.json(); };
+    const get = async (list) => { const r = await fetch("https://api.upbit.com/v1/ticker?markets=" + list.map((c) => "KRW-" + c).join(",")); if (!r.ok) { const e = new Error(r.status); e.code = r.status; throw e; } return r.json(); };
     const o = {}, put = (j) => { for (const x of j) o[x.market.replace("KRW-", "")] = { price: x.trade_price, chg: x.signed_change_rate * 100 }; };
-    put(await get(COINS.concat("USDT")));
-    const ex = [...new Set(extra)].filter((c) => !COINS.includes(c) && c !== "USDT" && !bad.has(c));
-    if (ex.length) {
-      try { put(await get(ex)); }
-      catch { for (const c of ex) { try { put(await get([c])); } catch { bad.add(c); } } }
+    const base = COINS.concat("USDT"), ex = [...new Set(extra)].filter((c) => !base.includes(c) && !bad.has(c));
+    try { put(await get(base.concat(ex))); }
+    catch (e) {
+      if (e.code !== 404 || !ex.length) throw e;
+      put(await get(base));
+      for (const c of ex) { try { put(await get([c])); } catch (e2) { if (e2.code === 404) bad.add(c); } }
     }
+    for (const c of ex) if (!o[c] && last[c]) o[c] = last[c]; // 이번에 못 받은 알트는 직전 가격 유지
+    Object.assign(last, o);
     return o;
   }
   // 달러 환율 (하루 단위 갱신되는 무료 환율)
