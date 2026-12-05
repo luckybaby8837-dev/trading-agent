@@ -31,7 +31,7 @@ const Chart = (() => {
   }
   let bandP = 0;
   // 공포지수 (alternative.me, 2018년부터 하루 1개). 10 이하인 날을 차트 배경에 칠함
-  const FG_MAX = 10;
+  const FG_MAX = 5;
   let fng = null, fngAt = 0, fngBusy = false;
   async function loadFng() {
     if (fngBusy || (fng && Date.now() - fngAt < 3600e3)) return;
