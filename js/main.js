@@ -199,7 +199,7 @@
     c.className = "chg " + sgn(t.chg || 0);
     const k = kimp(st.coin);
     $("kpLine").innerHTML = "김프 " + (k == null ? "—" : `<b class="${sgn(k)}">${pctS(k)}</b>`);
-    $("fxLine").textContent = st.fx ? "환율 ₩" + st.fx.rate.toFixed(1) : "환율 —";
+    $("fxLine").textContent = st.fx ? "환율 ₩" + st.fx.rate.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "환율 —";
     document.title = (p ? Chart.fmtP(p) + " · " : "") + st.coin + " 트레이딩 에이전트";
   }
   async function pollUpbit() {
@@ -542,7 +542,7 @@
             return `<div class="tday"><span>${+d.slice(5, 7)}/${+d.slice(8)} (${w})</span><b class="${sgn(ds || 0)}">${ds == null ? "" : sgC(ds)}</b></div>${dt.map(tradeLine).join("")}`;
           }).join("");
         }
-        out.push(`<div class="tgroup"><button class="tmon" data-m="${m}"><b>${+m.slice(5)}월 <small>${m.slice(0, 4)}</small></b><span>${ts.length}건 · 승률 ${counted.length ? Math.round(wins / counted.length * 100) : 0}% · <b class="${sgn(sum || 0)}">${sum == null ? "—" : sgC(sum)}</b></span><i>${isOpen ? "▾" : "▸"}</i></button>${body}</div>`);
+        out.push(`<div class="tgroup"><button class="tmon" data-m="${m}"><b><small>${m.slice(0, 4)}년</small> ${+m.slice(5)}월</b><span>${ts.length}건 · 승률 ${counted.length ? Math.round(wins / counted.length * 100) : 0}% · <b class="${sgn(sum || 0)}">${sum == null ? "—" : sgC(sum)}</b></span><i>${isOpen ? "▾" : "▸"}</i></button>${body}</div>`);
       }
     }
     box.innerHTML = out.length ? out.join("") : `<div class="empty">아직 기록이 없어요. <b>+ 새 매매</b>로 시작해 보세요.</div>`;
@@ -965,7 +965,7 @@
     renderKp(); renderAcct2();
   }
   function renderKp() {
-    $("aFx").textContent = st.fx ? "₩" + st.fx.rate.toFixed(2) : "—";
+    $("aFx").textContent = st.fx ? "₩" + st.fx.rate.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
     $("aFxNote").textContent = st.fx ? "기준 " + new Date(st.fx.at).toLocaleDateString("ko-KR") + " · 하루 한 번 갱신" : "불러오는 중";
     const u = st.upbit.USDT;
     $("aUsdt").textContent = u ? "₩" + u.price.toLocaleString("ko-KR") : "—";

@@ -93,12 +93,14 @@ const Upbit = (() => {
         if (!(vol > 0) || STABLE.has(coin)) continue;
         const funds = await fundsOf(o); if (funds == null) continue;
         const p = (pos[coin] = pos[coin] || { qty: 0, cost: 0 });
-        if (o.side === "bid") { p.qty += vol; p.cost += funds + fee; continue; }
+        // 진입 시각 = 보유가 0에서 다시 생긴 첫 매수 (진행 중 기록 날짜로 씀)
+        if (o.side === "bid") { if (!(p.qty > 1e-8)) p.start = o.created_at; p.qty += vol; p.cost += funds + fee; continue; }
         let avg, approx = false;
         if (p.qty >= vol * 0.999 && p.qty > 0) avg = p.cost / p.qty;
         else { avg = (acc[coin] && acc[coin].avg) || (p.qty > 0 ? p.cost / p.qty : 0); approx = true; }
         const used = Math.min(p.qty, vol);
         p.cost -= p.qty > 0 ? (p.cost / p.qty) * used : 0; p.qty -= used;
+        if (!(p.qty > 1e-8)) p.start = null;
         if (!avg) continue;
         if (kst(o.created_at)[0] < FROM) continue;
         const [d, tm] = kst(o.created_at), id = "ub_" + o.uuid, old = byId.get(id), posRec = byId.get("ubpos_" + coin);
@@ -117,7 +119,11 @@ const Upbit = (() => {
         const id = "ubpos_" + coin; live.add(id);
         const old = byId.get(id), [d, tm] = kst(new Date().toISOString());
         const rec = { id, src: "upbit", venue: "upbit", coin, side: "buy", status: "open", en: a.avg, qty: a.qty };
-        if (!old) Object.assign(rec, { date: d, time: tm, basis: [], mood: [], why: "" });
+        // 예전엔 앱이 처음 가져온 날이 진입일로 찍혔음 → 체결 내역에서 실제 첫 매수 시각을 찾음 (2026-12-06)
+        const p = pos[coin];
+        if (p && p.start && p.qty >= a.qty * 0.9) { const [sd, st2] = kst(p.start); rec.date = sd; rec.time = st2; rec.openFound = true; }
+        else if (!old) Object.assign(rec, { date: d, time: tm });
+        if (!old) Object.assign(rec, { basis: [], mood: [], why: "" });
         if (await save("trades", rec, old)) n++;
       }
       for (const t of all) if (t.id.startsWith("ubpos_") && !live.has(t.id)) { await Store.del("trades", t.id); n++; }
