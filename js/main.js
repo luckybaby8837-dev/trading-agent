@@ -1685,8 +1685,13 @@
     const mx = Math.max(1, ...items.map((x) => Math.max(x.a, x.b)));
     // o.sqrt: 큰 막대 하나 때문에 나머지가 납작해지지 않게 제곱근 높이 (청산 그래프, 2026-12-06 사용자 요청)
     const zero = T + ph / 2, f = o.sqrt ? Math.sqrt : (v) => v, sc = ph / 2 / f(mx), hgt = (v) => f(v) * sc, bw = pw / items.length, gap = Math.min(3, bw * 0.25);
-    let g = `<line x1="${L}" x2="${L + pw}" y1="${zero}" y2="${zero}" class="g50"/><text x="${L - 5}" y="${T + 8}" class="ya">${o.yt[0]}${eok(mx)}</text><text x="${L - 5}" y="${T + ph}" class="ya">${o.yt[1]}${eok(mx)}</text>`;
-    if (o.line && o.line <= mx) g += `<line x1="${L}" x2="${L + pw}" y1="${zero - hgt(o.line)}" y2="${zero - hgt(o.line)}" class="thr"/><line x1="${L}" x2="${L + pw}" y1="${zero + hgt(o.line)}" y2="${zero + hgt(o.line)}" class="thr"/>`;
+    // 위·아래 숫자는 각 쪽의 실제 최대값을 그 막대 높이에 적음 (위아래가 같은 눈금이라 예전엔 아래에도 위쪽 최대가 적혀 헷갈렸음, 2026-12-06)
+    const mA = Math.max(0, ...items.map((x) => x.a)), mB = Math.max(0, ...items.map((x) => x.b));
+    let g = `<line x1="${L}" x2="${L + pw}" y1="${zero}" y2="${zero}" class="g50"/>`;
+    if (mA > 0) g += `<text x="${L - 5}" y="${Math.min(zero - 4, zero - hgt(mA) + 8).toFixed(1)}" class="ya">${o.yt[0]}${eok(mA)}</text>`;
+    if (mB > 0) g += `<text x="${L - 5}" y="${Math.max(zero + 12, zero + hgt(mB)).toFixed(1)}" class="ya">${o.yt[1]}${eok(mB)}</text>`;
+    if (o.line && o.line <= mx) g += `<line x1="${L}" x2="${L + pw}" y1="${zero - hgt(o.line)}" y2="${zero - hgt(o.line)}" class="thr"/><line x1="${L}" x2="${L + pw}" y1="${zero + hgt(o.line)}" y2="${zero + hgt(o.line)}" class="thr"/>`
+      + `<text x="${L + pw - 2}" y="${(zero - hgt(o.line) - 3).toFixed(1)}" class="thrT">알림 ${eok(o.line)}</text>`;
     items.forEach((x, i) => {
       const X = (L + i * bw + gap / 2).toFixed(1), w = Math.max(1, bw - gap).toFixed(1), off = x.off ? " bOff" : "";
       if (x.a > 0) g += `<rect x="${X}" y="${(zero - Math.max(1, hgt(x.a))).toFixed(1)}" width="${w}" height="${Math.max(1, hgt(x.a)).toFixed(1)}" class="${o.ca}${off}"/>`;

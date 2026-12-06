@@ -225,7 +225,7 @@ body[data-v="vChart"] #topMain{display:none}
 .card.folded>h3::after{transform:rotate(-45deg)}.card.folded>h3{margin-bottom:-6px}.card.folded>:not(h3){display:none}
 .brC{position:relative;margin-top:8px;touch-action:pan-y}.brC svg{display:block;max-width:100%}
 .brC text{font-family:var(--mono);font-size:10.5px;fill:var(--mut)}.brC .ya{text-anchor:end}.brC .g50{stroke:var(--mut);stroke-width:1}
-.brC .thr{stroke:var(--dn);stroke-width:1;stroke-dasharray:3 3;opacity:.7}.brC .hb{fill:var(--tx);opacity:.08}
+.brC .thr{stroke:var(--dn);stroke-width:1;stroke-dasharray:3 3;opacity:.7}.brC .thrT{text-anchor:end;fill:var(--dn);opacity:.85}.brC .hb{fill:var(--tx);opacity:.08}
 .bL{fill:var(--dn)}.bS{fill:var(--up)}.bOff{opacity:.3}.kL{background:var(--dn)}.kS{background:var(--up)}
 .lqR{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:12.5px;margin-top:8px;color:var(--mut)}.lqR b{font-family:var(--mono);color:var(--tx);text-align:right}.lqR b.dn{color:var(--dn)}
 .lqBar{height:7px;border-radius:4px;background:var(--card2);overflow:hidden}.lqBar i{display:block;height:100%;border-radius:4px}.lqBar i.l{background:var(--dn)}.lqBar i.s{background:var(--up)}
