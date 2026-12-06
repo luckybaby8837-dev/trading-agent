@@ -1683,13 +1683,14 @@
   function drawBars(el, items, o) {
     const W = Math.max(260, el.clientWidth || 320), H = o.H || 110, L = 50, R = 6, T = 8, B = 18, pw = W - L - R, ph = H - T - B;
     const mx = Math.max(1, ...items.map((x) => Math.max(x.a, x.b)));
-    const zero = T + ph / 2, sc = ph / 2 / mx, bw = pw / items.length, gap = Math.min(3, bw * 0.25);
+    // o.sqrt: 큰 막대 하나 때문에 나머지가 납작해지지 않게 제곱근 높이 (청산 그래프, 2026-12-06 사용자 요청)
+    const zero = T + ph / 2, f = o.sqrt ? Math.sqrt : (v) => v, sc = ph / 2 / f(mx), hgt = (v) => f(v) * sc, bw = pw / items.length, gap = Math.min(3, bw * 0.25);
     let g = `<line x1="${L}" x2="${L + pw}" y1="${zero}" y2="${zero}" class="g50"/><text x="${L - 5}" y="${T + 8}" class="ya">${o.yt[0]}${eok(mx)}</text><text x="${L - 5}" y="${T + ph}" class="ya">${o.yt[1]}${eok(mx)}</text>`;
-    if (o.line && o.line <= mx) g += `<line x1="${L}" x2="${L + pw}" y1="${zero - o.line * sc}" y2="${zero - o.line * sc}" class="thr"/><line x1="${L}" x2="${L + pw}" y1="${zero + o.line * sc}" y2="${zero + o.line * sc}" class="thr"/>`;
+    if (o.line && o.line <= mx) g += `<line x1="${L}" x2="${L + pw}" y1="${zero - hgt(o.line)}" y2="${zero - hgt(o.line)}" class="thr"/><line x1="${L}" x2="${L + pw}" y1="${zero + hgt(o.line)}" y2="${zero + hgt(o.line)}" class="thr"/>`;
     items.forEach((x, i) => {
       const X = (L + i * bw + gap / 2).toFixed(1), w = Math.max(1, bw - gap).toFixed(1), off = x.off ? " bOff" : "";
-      if (x.a > 0) g += `<rect x="${X}" y="${(zero - x.a * sc).toFixed(1)}" width="${w}" height="${Math.max(1, x.a * sc).toFixed(1)}" class="${o.ca}${off}"/>`;
-      if (x.b > 0) g += `<rect x="${X}" y="${zero}" width="${w}" height="${Math.max(1, x.b * sc).toFixed(1)}" class="${o.cb}${off}"/>`;
+      if (x.a > 0) g += `<rect x="${X}" y="${(zero - Math.max(1, hgt(x.a))).toFixed(1)}" width="${w}" height="${Math.max(1, hgt(x.a)).toFixed(1)}" class="${o.ca}${off}"/>`;
+      if (x.b > 0) g += `<rect x="${X}" y="${zero}" width="${w}" height="${Math.max(1, hgt(x.b)).toFixed(1)}" class="${o.cb}${off}"/>`;
     });
     g += o.xl.map((t, k) => `<text x="${k === 0 ? L : k === 2 ? L + pw : L + pw / 2}" y="${H - 4}" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">${t}</text>`).join("");
     el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}<rect class="hb" y="${T}" height="${ph}" style="display:none"/></svg><div class="whTip" hidden></div>`;
@@ -1823,11 +1824,11 @@
         const src = x.src === "cmc" ? "전체 거래소" : x.src === "app" ? "앱이 모은 값 · 3곳" : "자료 없음";
         return { a: x.l, b: x.s, off: x.src === "none", tip: `<b>${when} · ${src}</b><span><i class="kL"></i>롱 청산 ${eok(x.l)} 달러</span><span><i class="kS"></i>숏 청산 ${eok(x.s)} 달러</span>` };
       });
-      drawBars(el, items, { H: 100, ca: "bL", cb: "bS", yt: ["", ""], line: LIQ[c][0], xl: lqDays > 1 ? ["7일 전", "3일 전", "지금"] : ["24시간 전", "12시간 전", "지금"] });
+      drawBars(el, items, { H: 100, sqrt: true, ca: "bL", cb: "bS", yt: ["", ""], line: LIQ[c][0], xl: lqDays > 1 ? ["7일 전", "3일 전", "지금"] : ["24시간 전", "12시간 전", "지금"] });
     });
     $("lqNote").textContent = `위 "최근 1시간"은 앱이 바이낸스·바이비트·OKX에서 실시간으로 모은 값이에요 (바이낸스는 1초에 1건만 알려줘서 조금 적게 잡혀요).`
       + (cov < 55 ? ` 지금은 최근 1시간 중 ${cov}분만 모였어요.` : "")
-      + ` 그래프의 지난 시간은 코인마켓캡의 전체 거래소 합계(1시간마다 갱신)로 채워요. 1시간 합계가 BTC 1억 달러(ETH 5천만)를 넘으면 알림, 2억(ETH 1억)을 넘으면 한 번 더 와요.`;
+      + ` 그래프의 지난 시간은 코인마켓캡의 전체 거래소 합계(1시간마다 갱신)로 채워요. 1시간 합계가 BTC 1억 달러(ETH 5천만)를 넘으면 알림, 2억(ETH 1억)을 넘으면 한 번 더 와요. 작은 시간도 보이게 막대 높이를 줄여서 그려요. 정확한 금액은 막대를 누르면 나와요.`;
   }
   const liqText = (c) => { const d = liqHours(c, 24).filter((x) => x.src === "cmc"), l = d.reduce((a, x) => a + x.l, 0), s = d.reduce((a, x) => a + x.s, 0); return `청산: 최근 1시간(바이낸스·바이비트·OKX 실시간) 롱 ${eok(liqSum(c, 0))} 달러 · 숏 ${eok(liqSum(c, 1))} 달러 / 최근 24시간(전체 거래소) 롱 ${eok(l)} 달러 · 숏 ${eok(s)} 달러`; };
 
