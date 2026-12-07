@@ -470,7 +470,7 @@
     const all = [...groups.values()].map((g) => Object.assign(g, { e: g.open ? td : g.e || g.s })).filter((g) => g.e > g.s).sort((a, b) => a.s.localeCompare(b.s));
     // 현물은 코인이 여러 개여도 한 줄로 합침 (들고 있던 날이 겹치면 이어 붙임). 줄은 3칸까지라 선물 먼저 자리를 줌 (2026-12-07 사용자 요청)
     const spot = [];
-    for (const g of all.filter((x) => x.side === "spot")) { const l = spot[spot.length - 1]; if (l && g.s <= l.e) { if (g.e > l.e) l.e = g.e; } else spot.push({ side: "spot", s: g.s, e: g.e }); }
+    for (const g of all.filter((x) => x.side === "spot")) { const l = spot[spot.length - 1]; if (l && g.s <= l.e) { if (g.e > l.e) l.e = g.e; if (g.open) l.open = true; } else spot.push({ side: "spot", s: g.s, e: g.e, open: g.open }); }
     const bars = all.filter((x) => x.side !== "spot").concat(spot);
     const laneEnd = [];
     for (const b of bars) { let l = laneEnd.findIndex((e) => e < b.s); if (l < 0) l = laneEnd.length; laneEnd[l] = b.e; b.lane = l; }
@@ -487,7 +487,7 @@
         <span class="cn">${n}</span>
         ${cl.length && sum != null ? `<b class="${sgn(sum)}">${shortC(sum)}</b>` : ""}
         <span class="cm">${tp ? `<i class="tp">익${tp > 1 ? tp : ""}</i>` : ""}${sl ? `<i class="sl">손${sl > 1 ? sl : ""}</i>` : ""}${be ? `<i class="be">본${be > 1 ? be : ""}</i>` : ""}${ins ? `<i class="in">●${ins > 1 ? ins : ""}</i>` : ""}</span>
-        ${hb.length ? `<span class="hold">${hb.map((b) => `<i class="${b.side}${d === b.s ? " s" : ""}${d === b.e ? " e" : ""}" style="bottom:${b.lane * 6}px"></i>`).join("")}</span>` : ""}
+        ${hb.length ? `<span class="hold">${hb.map((b) => `<i class="${b.side}${d === b.s ? " s" : ""}${d === b.e && !b.open ? " e" : ""}" style="bottom:${b.lane * 6}px"></i>`).join("")}</span>` : ""}
       </button>`);
     }
     const wr = mTp + mSl ? Math.round(mTp / (mTp + mSl) * 100) : 0;
