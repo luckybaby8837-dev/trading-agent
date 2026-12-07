@@ -467,7 +467,11 @@
       if (t.status === "open") g.open = true; else if (dOf(t) > g.e) g.e = dOf(t);
       groups.set(k, g);
     }
-    const bars = [...groups.values()].map((g) => Object.assign(g, { e: g.open ? td : g.e || g.s })).filter((g) => g.e > g.s).sort((a, b) => a.s.localeCompare(b.s));
+    const all = [...groups.values()].map((g) => Object.assign(g, { e: g.open ? td : g.e || g.s })).filter((g) => g.e > g.s).sort((a, b) => a.s.localeCompare(b.s));
+    // 현물은 코인이 여러 개여도 한 줄로 합침 (들고 있던 날이 겹치면 이어 붙임). 줄은 3칸까지라 선물 먼저 자리를 줌 (2026-12-07 사용자 요청)
+    const spot = [];
+    for (const g of all.filter((x) => x.side === "spot")) { const l = spot[spot.length - 1]; if (l && g.s <= l.e) { if (g.e > l.e) l.e = g.e; } else spot.push({ side: "spot", s: g.s, e: g.e }); }
+    const bars = all.filter((x) => x.side !== "spot").concat(spot);
     const laneEnd = [];
     for (const b of bars) { let l = laneEnd.findIndex((e) => e < b.s); if (l < 0) l = laneEnd.length; laneEnd[l] = b.e; b.lane = l; }
     const cells = [];
