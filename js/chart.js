@@ -138,7 +138,38 @@ const Chart = (() => {
       nowBtn.hidden = r.to >= bars.length - 1;
       if (r.from < 60) loadOlder(); // 왼쪽 끝 가까이 오면 예전 캔들 더 불러옴
     });
+    // 캔들을 누르면 몸통 크기(%)를 보여줌. 같은 캔들이나 빈 곳을 다시 누르면 지움 (2026-12-07 사용자 요청)
+    chart.subscribeClick((p) => {
+      if (tool) return;
+      const i = p && p.time != null && p.point && p.point.y <= pane().ph ? bars.findIndex((b) => lt(b.t) === p.time) : -1;
+      selT = i >= 0 && bars[i].t !== selT ? bars[i].t : null;
+      sig = "";
+    });
     loop();
+  }
+  let selT = null;
+  // 몸통 % = (종가 - 시가) / 시가
+  function bodyPaint(P) {
+    if (selT == null) return;
+    const b = bars.find((x) => x.t === selT);
+    if (!b || !b.o) return;
+    const x = X(b.t), yh = Y(b.h), yl = Y(b.l), yo = Y(b.o), yc = Y(b.c);
+    if (x == null || yh == null || yl == null || yo == null || yc == null) return;
+    const pc = ((b.c - b.o) / b.o) * 100, col = css(b.c >= b.o ? "--up" : "--dn");
+    const t = (pc > 0 ? "+" : "") + pc.toFixed(2) + "%";
+    ctx.save();
+    ctx.font = "600 12px " + css("--mono");
+    const w = ctx.measureText(t).width + 12, h = 20;
+    const bx = Math.max(2, Math.min(P.w - w - 2, x - w / 2));
+    let by = yh - h - 8;
+    if (by < 2) by = Math.min(P.ph - h - 2, yl + 8); // 위에 자리가 없으면 캔들 아래
+    const half = Math.max(3, (chart.timeScale().options().barSpacing || 7) / 2 + 1);
+    ctx.strokeStyle = col; ctx.lineWidth = 1;
+    ctx.strokeRect(x - half, Math.min(yo, yc) - 1, half * 2, Math.max(2, Math.abs(yo - yc)) + 2);
+    ctx.fillStyle = css("--chart-bg"); ctx.globalAlpha = 0.92; ctx.fillRect(bx, by, w, h); ctx.globalAlpha = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, h - 1);
+    ctx.fillStyle = col; ctx.textBaseline = "middle"; ctx.fillText(t, bx + 6, by + h / 2 + 1);
+    ctx.restore();
   }
 
   function fmtP(p) {
@@ -272,7 +303,7 @@ const Chart = (() => {
     raf = requestAnimationFrame(loop);
     if (!bars.length) return;
     const r = chart.timeScale().getVisibleLogicalRange();
-    const s = [el.clientWidth, el.clientHeight, r && r.from.toFixed(3), r && r.to.toFixed(3), Y(bars[bars.length - 1].c), Y(bars[0].c), drawings.length, temp.length, hover && hover.x, hover && hover.y, tool].join("|");
+    const s = [el.clientWidth, el.clientHeight, r && r.from.toFixed(3), r && r.to.toFixed(3), Y(bars[bars.length - 1].c), Y(bars[0].c), drawings.length, temp.length, hover && hover.x, hover && hover.y, tool, selT].join("|");
     if (s === sig) return;
     sig = s;
     render();
@@ -292,6 +323,7 @@ const Chart = (() => {
     if (show.dbl) dblPaint(P);
     for (const d of drawings) paint(d, P, false);
     if (tool && temp.length && hover) paint(preview(), P, true);
+    bodyPaint(P);
     ctx.restore();
     if (show.rsi) rsiAxis(P, W);
   }
