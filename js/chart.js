@@ -145,6 +145,12 @@ const Chart = (() => {
       selT = i >= 0 && bars[i].t !== selT ? bars[i].t : null;
       sig = "";
     });
+    // 켜진 상태에서 커서를 옮기면 그 캔들 %로 바뀜
+    chart.subscribeCrosshairMove((p) => {
+      if (selT == null || tool || !p || p.time == null || !p.point || p.point.y > pane().ph) return;
+      const b = bars.find((x) => lt(x.t) === p.time);
+      if (b && b.t !== selT) { selT = b.t; sig = ""; }
+    });
     loop();
   }
   let selT = null;
@@ -163,9 +169,7 @@ const Chart = (() => {
     const bx = Math.max(2, Math.min(P.w - w - 2, x - w / 2));
     let by = yh - h - 8;
     if (by < 2) by = Math.min(P.ph - h - 2, yl + 8); // 위에 자리가 없으면 캔들 아래
-    const half = Math.max(3, (chart.timeScale().options().barSpacing || 7) / 2 + 1);
     ctx.strokeStyle = col; ctx.lineWidth = 1;
-    ctx.strokeRect(x - half, Math.min(yo, yc) - 1, half * 2, Math.max(2, Math.abs(yo - yc)) + 2);
     ctx.fillStyle = css("--chart-bg"); ctx.globalAlpha = 0.92; ctx.fillRect(bx, by, w, h); ctx.globalAlpha = 1;
     ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, h - 1);
     ctx.fillStyle = col; ctx.textBaseline = "middle"; ctx.fillText(t, bx + 6, by + h / 2 + 1);
