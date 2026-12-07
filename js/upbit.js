@@ -87,20 +87,20 @@ const Upbit = (() => {
         acc[a.currency] = { qty: +a.balance + +a.locked, avg: +a.avg_buy_price };
       }
       // 평균 매수가로 매도 손익 계산 (기록 이전에 산 코인은 지금 업비트 평균 매수가로 대신함)
-      const pos = {};
+      const pos = {}, hold = {};
       for (const o of orders) {
         const coin = o.market.slice(4), vol = +o.executed_volume, fee = +o.paid_fee || 0;
         if (!(vol > 0) || STABLE.has(coin)) continue;
+        // 진입 시각 찾기용 체결 목록 (아래 진행 중 기록에서 지금 수량부터 거꾸로 셈)
+        (hold[coin] = hold[coin] || []).push({ bid: o.side === "bid", vol, px: o.ord_type === "limit" ? +o.price : +o.executed_funds ? +o.executed_funds / vol : 0, at: o.created_at });
         const funds = await fundsOf(o); if (funds == null) continue;
         const p = (pos[coin] = pos[coin] || { qty: 0, cost: 0 });
-        // 진입 시각 = 보유가 0에서 다시 생긴 첫 매수 (진행 중 기록 날짜로 씀)
-        if (o.side === "bid") { if (!(p.qty > 1e-8)) p.start = o.created_at; p.qty += vol; p.cost += funds + fee; continue; }
+        if (o.side === "bid") { p.qty += vol; p.cost += funds + fee; continue; }
         let avg, approx = false;
         if (p.qty >= vol * 0.999 && p.qty > 0) avg = p.cost / p.qty;
         else { avg = (acc[coin] && acc[coin].avg) || (p.qty > 0 ? p.cost / p.qty : 0); approx = true; }
         const used = Math.min(p.qty, vol);
         p.cost -= p.qty > 0 ? (p.cost / p.qty) * used : 0; p.qty -= used;
-        if (!(p.qty > 1e-8)) p.start = null;
         if (!avg) continue;
         if (kst(o.created_at)[0] < FROM) continue;
         const [d, tm] = kst(o.created_at), id = "ub_" + o.uuid, old = byId.get(id), posRec = byId.get("ubpos_" + coin);
@@ -120,8 +120,14 @@ const Upbit = (() => {
         const old = byId.get(id), [d, tm] = kst(new Date().toISOString());
         const rec = { id, src: "upbit", venue: "upbit", coin, side: "buy", status: "open", en: a.avg, qty: a.qty };
         // 예전엔 앱이 처음 가져온 날이 진입일로 찍혔음 → 체결 내역에서 실제 첫 매수 시각을 찾음 (2026-12-06)
-        const p = pos[coin];
-        if (p && p.start && p.qty >= a.qty * 0.9) { const [sd, st2] = kst(p.start); rec.date = sd; rec.time = st2; rec.openFound = true; }
+        // 진입 시각 = 지금 수량에서 체결을 거꾸로 빼 가다가 보유가 (5천 원 미만 먼지 빼고) 0이 되는 매수.
+        // 앞에서부터 세면 일부만 체결되고 취소된 주문이 빠져서 어긋남 (2026-12-07)
+        let q = a.qty, start = null, px = a.avg;
+        for (const x of [...(hold[coin] || [])].reverse()) {
+          if (x.px) px = x.px;
+          if (x.bid) { q -= x.vol; if (q * px < 5000) { start = x.at; break; } } else q += x.vol;
+        }
+        if (start) { const [sd, st2] = kst(start); rec.date = sd; rec.time = st2; rec.openFound = true; }
         else if (!old) Object.assign(rec, { date: d, time: tm });
         if (!old) Object.assign(rec, { basis: [], mood: [], why: "" });
         if (await save("trades", rec, old)) n++;
