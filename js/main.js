@@ -1115,7 +1115,11 @@
         : `<div class="bline need"><span>근거 미입력</span><button class="sm primary" data-b="${t.id}">근거 적기</button></div>`;
       const notes = (t.notes || []).slice(-2);
       const pn = `<div class="pnote">${notes.map((n) => noteLine(n, t.id)).join("")}<div class="pnRow"><textarea class="pnIn" rows="1" data-n="${t.id}" placeholder="지금 이 포지션에 대한 생각" enterkeyhint="done" autocomplete="off" spellcheck="false"></textarea><button class="sm primary" data-ns="${t.id}">남기기</button></div></div>`;
-      return tradeRow(t).replace(`<b>${esc(t.coin)}</b>`, `<i class="live"></i><b>${esc(t.coin)}</b>`).replace(/(<div class="l2"><span>)/, `$1보유 ${days}일 · `).replace(/<\/div>\s*$/, line + pn + "</div>");
+      // 수량·규모 (규모 = 수량 × 지금 가격, 선물은 레버리지 옆에 증거금도). 2026-12-07 사용자 요청
+      const lp = livePrice(t), q = +t.qty || 0, size = q && (lp || t.en) ? q * (lp || t.en) : null, cur = curOf(t);
+      const qs = q ? q.toLocaleString("en-US", { maximumFractionDigits: q >= 100 ? 0 : q >= 1 ? 3 : 5 }) : "";
+      const l3 = q ? `<div class="l3"><span>${qs} ${esc(t.coin)}</span>${size ? `<span>규모 <b>${money(size, cur)}</b></span>` : ""}${t.lev > 1 && size ? `<span>${t.lev}배 · 증거금 ${money(size / t.lev, cur)}</span>` : ""}</div>` : "";
+      return tradeRow(t).replace(`<b>${esc(t.coin)}</b>`, `<i class="live"></i><b>${esc(t.coin)}</b>`).replace(/(<div class="l2"><span>)/, `$1보유 ${days}일 · `).replace(/<\/div>\s*$/, l3 + line + pn + "</div>");
     }).join("") : `<div class="empty">진행 중인 포지션이 없어요.</div>`;
     $("hOpen").querySelectorAll(".item").forEach((el) => el.onclick = () => tradeDetail(el.dataset.id));
     $("hOpen").querySelectorAll("[data-b]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); basisForm(b.dataset.b); });

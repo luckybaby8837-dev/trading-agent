@@ -113,6 +113,7 @@ textarea{resize:vertical;line-height:1.55}
 .item{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:13px 14px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer}
 .item .l1{display:flex;justify-content:space-between;gap:10px;align-items:center}
 .item .l2{display:flex;justify-content:space-between;gap:10px;margin-top:4px;font-size:12.5px;color:var(--mut)}
+.item .l3{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:12.5px;color:var(--mut)}.item .l3 b{color:var(--tx);font-weight:600}
 .badge{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:6px;margin-right:6px}
 .badge.long{background:var(--up-soft);color:var(--up)}.badge.short{background:var(--dn-soft);color:var(--dn)}
 .badge.spot{background:var(--card2);color:var(--mut)}.badge.open{background:var(--ac-soft);color:var(--ac)}
