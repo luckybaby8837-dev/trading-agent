@@ -194,9 +194,9 @@
   <!-- 일지 -->
   <section id="vJournal" class="view">
     <div class="recBar"><div class="seg recSeg"><button data-r="vTrade">매매</button><button data-r="vJournal">일지</button></div><button class="sm reviewBtn">복기 자료</button></div>
-    <div class="head"><h2>일지</h2><div class="jHead"><input type="date" id="jDate" aria-label="날짜"><button class="primary sm" id="jNew">+ 쓰기</button></div></div>
+    <div class="jNav"><button class="ghost jArr" id="jPrevD" type="button" aria-label="전날">‹</button><label class="jDayB"><b id="jDayLbl"></b><input type="date" id="jDate" aria-label="날짜"></label><button class="ghost jArr" id="jNextD" type="button" aria-label="다음날">›</button><button class="primary sm" id="jNew">+ 쓰기</button></div>
     <div id="jSlot"></div>
-    <div class="head"><h2>이날의 기록</h2></div>
+    
     <div id="dayList"></div>
     <div class="head"><h2>지난 일지</h2></div>
     <div id="pastList"></div>
@@ -257,7 +257,7 @@
       <input type="file" id="impFile" accept="application/json,.json,.txt" hidden>
       <div class="mut sm" id="impMsg"></div>
     </div>
-    <p class="mut sm" style="text-align:center;margin:18px 0 6px">앱 버전 <b id="appVer">v124</b></p>
+    <p class="mut sm" style="text-align:center;margin:18px 0 6px">앱 버전 <b id="appVer">v125</b></p>
   </section>
 </main>
 
