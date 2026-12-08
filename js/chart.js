@@ -138,7 +138,34 @@ const Chart = (() => {
       nowBtn.hidden = r.to >= bars.length - 1;
       if (r.from < 60) loadOlder(); // 왼쪽 끝 가까이 오면 예전 캔들 더 불러옴
     });
+    // RSI 칸은 바탕을 덮어 그려서 차트의 십자 점선이 가려짐 → 위에 다시 그림 (2026-12-08 사용자 요청)
+    chart.subscribeCrosshairMove((p) => {
+      const n = p && p.point && p.time != null ? { x: p.point.x, y: p.point.y } : null;
+      if ((n && n.x) !== (xh && xh.x) || (n && n.y) !== (xh && xh.y)) { xh = n; sig = ""; }
+    });
     loop();
+  }
+  let xh = null;
+  function rsiCross(P, W) {
+    if (!xh || !show.rsi) return;
+    const o = chart.options().crosshair, col = (o && o.vertLine && o.vertLine.color) || "#758696";
+    ctx.save();
+    ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([6, 6]);
+    const x = Math.round(xh.x) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, P.ph); ctx.lineTo(x, P.h); ctx.stroke();
+    if (xh.y > P.ph && xh.y < P.h) {
+      const y = Math.round(xh.y) + 0.5;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(P.w, y); ctx.stroke();
+      const v = S.rsi.coordinateToPrice(xh.y);
+      if (v != null && isFinite(v)) {
+        ctx.setLineDash([]);
+        ctx.fillStyle = (o && o.horzLine && o.horzLine.labelBackgroundColor) || "#4c525e";
+        ctx.fillRect(P.w + 2, y - 9, W - P.w - 4, 18);
+        ctx.fillStyle = "#fff"; ctx.font = "11px " + css("--mono");
+        ctx.fillText(v.toFixed(1), P.w + 8, y + 4);
+      }
+    }
+    ctx.restore();
   }
 
   function fmtP(p) {
@@ -272,7 +299,7 @@ const Chart = (() => {
     raf = requestAnimationFrame(loop);
     if (!bars.length) return;
     const r = chart.timeScale().getVisibleLogicalRange();
-    const s = [el.clientWidth, el.clientHeight, r && r.from.toFixed(3), r && r.to.toFixed(3), Y(bars[bars.length - 1].c), Y(bars[0].c), drawings.length, temp.length, hover && hover.x, hover && hover.y, tool].join("|");
+    const s = [el.clientWidth, el.clientHeight, r && r.from.toFixed(3), r && r.to.toFixed(3), Y(bars[bars.length - 1].c), Y(bars[0].c), drawings.length, temp.length, hover && hover.x, hover && hover.y, tool, xh && xh.x, xh && xh.y].join("|");
     if (s === sig) return;
     sig = s;
     render();
@@ -294,6 +321,7 @@ const Chart = (() => {
     if (tool && temp.length && hover) paint(preview(), P, true);
     ctx.restore();
     if (show.rsi) rsiAxis(P, W);
+    rsiCross(P, W);
   }
   // 가격 눈금이 RSI 칸까지 내려오지 않게 가리고, RSI 눈금을 따로 표시
   // 진입 구간 상자(노란 음봉 몸통, 장악 양봉 다음 봉부터 진입·무효까지) + 손절 점선
