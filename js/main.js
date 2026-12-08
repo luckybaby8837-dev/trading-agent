@@ -943,15 +943,16 @@
     $("jDate").value = today();
     const kindName = (j) => j.kind === "memo" && j.trade ? "체크" : j.kind === "shot" ? "차트" : j.kind === "talk" ? "상담" : "";
     const all = [...new Set(st.journal.map((j) => j.date))].sort().reverse(), days = all.slice(0, feedDays), td = today();
-    const card = (j) => `<div class="jEnt my" data-id="${j.id}"><div class="jTop"><span class="t">${esc(j.time || "")}</span>${kindName(j) ? `<span class="badge ${j.kind === "talk" ? "open" : "spot"}">${kindName(j)}</span>` : ""}${j.mood && j.mood.length ? `<span class="mut sm">${esc(j.mood.join(" · "))}</span>` : ""}</div>${j.text ? `<p${j.kind === "talk" ? ' class="talkTxt"' : ""}>${esc(j.text)}</p>` : ""}${j.img ? `<img class="thumb" data-img="${j.id}" src="${j.img}" alt="첨부 사진">` : ""}<div class="jAct"><button class="ghost sm" data-edit="${j.id}"${isDiary(j) ? "" : " hidden"}>수정</button><button class="ghost sm danger" data-del="${j.id}">삭제</button></div></div>`;
+    // 한 줄씩: 시간 · 기분 · 첫 줄. 누르면 펼쳐서 전체 내용 + 수정·삭제
+    const card = (j) => `<div class="jRow" data-id="${j.id}"><div class="jR1"><span class="t">${esc(j.time || "")}</span>${kindName(j) ? `<span class="badge ${j.kind === "talk" ? "open" : "spot"}">${kindName(j)}</span>` : ""}<span class="jx">${esc(j.text || (j.img ? "사진" : ""))}</span>${j.mood && j.mood.length ? `<span class="jm">${esc(j.mood[0])}</span>` : ""}${j.img ? `<span class="jm">📷</span>` : ""}</div><div class="jMore">${j.mood && j.mood.length > 1 ? `<div class="mut sm">${esc(j.mood.join(" · "))}</div>` : ""}${j.img ? `<img class="thumb" data-img="${j.id}" src="${j.img}" alt="첨부 사진">` : ""}<div class="jAct"><button class="ghost sm" data-edit="${j.id}"${isDiary(j) ? "" : " hidden"}>수정</button><button class="ghost sm danger" data-del="${j.id}">삭제</button></div></div></div>`;
     $("dayList").innerHTML = days.length ? days.map((d) => {
       const js = st.journal.filter((j) => j.date === d).sort((a, b) => (b.time || "").localeCompare(a.time || ""));
-      return `<div class="jDayG" data-day="${d}"><div class="jDayH"><b>${dayLbl(d)}</b>${d === td ? `<span class="badge open">오늘</span>` : ""}</div><div class="jList">${js.map(card).join("")}</div></div>`;
+      return `<div class="jDayG" data-day="${d}"><div class="jDayH"><b>${dayLbl(d)}</b>${d === td ? `<span class="badge open">오늘</span>` : ""}</div><div class="jBox">${js.map(card).join("")}</div></div>`;
     }).join("") + (all.length > days.length ? `<button class="ghost pMore" id="pMore" type="button">더 보기 (${all.length - days.length}일)</button>` : "")
       : `<div class="empty">아직 일지가 없어요. + 쓰기를 눌러 첫 일지를 적어 보세요.</div>`;
     if ($("pMore")) $("pMore").onclick = () => { feedDays += 30; renderJournal(); };
     // 카드를 누르면 수정·삭제 버튼이 나옴
-    $("dayList").querySelectorAll(".jEnt.my").forEach((el) => el.onclick = (e) => { if (e.target.closest("button,img")) return; const on = !el.classList.contains("open"); $("dayList").querySelectorAll(".jEnt.open").forEach((x) => x.classList.remove("open")); el.classList.toggle("open", on); });
+    $("dayList").querySelectorAll(".jRow").forEach((el) => el.onclick = (e) => { if (e.target.closest("button,img")) return; const on = !el.classList.contains("open"); $("dayList").querySelectorAll(".jRow.open").forEach((x) => x.classList.remove("open")); el.classList.toggle("open", on); });
     $("dayList").querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => {
       const j = st.journal.find((x) => x.id === b.dataset.edit); if (!j) return;
       if (!jEdit) jDraft = { text: jTa.value, mood: getMood(), img: jImg, imgEdit: jImgEdit };
