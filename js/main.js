@@ -529,7 +529,7 @@
     if (calSel) {
       box.innerHTML = dayDetail(calSel);
       box.querySelectorAll(".tline").forEach((el) => el.onclick = () => tradeDetail(el.dataset.id));
-      box.querySelectorAll(".jline").forEach((el) => el.onclick = () => { $("jDate").value = calSel; openRec("vJournal"); $("jDate").onchange(); scrollTo({ top: 0 }); });
+      box.querySelectorAll(".jline").forEach((el) => el.onclick = () => jumpJournal(calSel));
       $("calAll").onclick = () => { calSel = null; renderTrades(); };
       return;
     }
@@ -928,23 +928,29 @@
       $("jMsg").textContent = "저장하지 못했어요: " + (x && (x.message || x.name) || x);
     } finally { $("jSave").disabled = false; }
   };
-  // 일지 보기: 날짜 넘기기 + 기록 카드(누르면 수정·삭제) + 지난 일지 한 줄씩 (2026-12-08 보기 편하게 정리)
-  let pastAll = false;
+  // 일지 보기: 모든 일지를 최신순으로 쭉 (날짜마다 구분선), 카드를 누르면 수정·삭제 (2026-12-08 사용자 요청: 1번 방식)
+  let feedDays = 14;
   const dayLbl = (d) => { const x = new Date(d + "T00:00:00"); return `${x.getMonth() + 1}월 ${x.getDate()}일 (${WD[x.getDay()]})`; };
-  const jStep = (k) => { const x = new Date(($("jDate").value || today()) + "T00:00:00"); x.setDate(x.getDate() + k); const v = x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); if (v > today()) return; $("jDate").value = v; $("jDate").onchange(); };
-  $("jPrevD").onclick = () => jStep(-1); $("jNextD").onclick = () => jStep(1);
+  // 달력 등에서 특정 날 일지로 이동
+  function jumpJournal(d) {
+    const all = [...new Set(st.journal.map((j) => j.date))].sort().reverse(), i = all.indexOf(d);
+    if (i >= feedDays) feedDays = i + 7;
+    openRec("vJournal");
+    const g = document.querySelector(`#dayList .jDayG[data-day="${d}"]`);
+    if (g) g.scrollIntoView({ block: "start" }); else scrollTo({ top: 0 });
+  }
   function renderJournal() {
-    const d = $("jDate").value || today();
-    $("jDayLbl").textContent = dayLbl(d) + (d === today() ? " · 오늘" : "");
-    $("jNextD").disabled = d >= today();
+    $("jDate").value = today();
     const kindName = (j) => j.kind === "memo" && j.trade ? "체크" : j.kind === "shot" ? "차트" : j.kind === "talk" ? "상담" : "";
-    const items = [
-      ...st.journal.filter((j) => j.date === d).map((j) => ({ t: j.time || "", j: true, html: `<div class="jTop"><span class="t">${esc(j.time || "")}</span>${kindName(j) ? `<span class="badge ${j.kind === "talk" ? "open" : "spot"}">${kindName(j)}</span>` : ""}${j.mood && j.mood.length ? `<span class="mut sm">${esc(j.mood.join(" · "))}</span>` : ""}</div>${j.text ? `<p${j.kind === "talk" ? ' class="talkTxt"' : ""}>${esc(j.text)}</p>` : ""}${j.img ? `<img class="thumb" data-img="${j.id}" src="${j.img}" alt="첨부 사진">` : ""}<div class="jAct"><button class="ghost sm" data-edit="${j.id}"${isDiary(j) ? "" : " hidden"}>수정</button><button class="ghost sm danger" data-del="${j.id}">삭제</button></div>`, id: j.id })),
-      ...st.trades.filter((t) => t.date === d).map((t) => ({ t: t.time || "", html: `<div class="jTop"><span class="t">${esc(t.time || "")}</span><span class="badge ${t.side === "buy" ? "spot" : t.side}">${sideName[t.side]}</span><b>${esc(t.coin)}</b><span class="mut sm">진입 ${Chart.fmtP(t.en)}</span></div>${t.why ? `<p>${esc(t.why)}</p>` : ""}${t.mood && t.mood.length ? `<p class="mut sm">심리: ${esc(t.mood.join(" · "))}${t.moodText ? " — " + esc(t.moodText) : ""}</p>` : ""}` })),
-      ...st.trades.filter((t) => t.closeDate === d && t.status === "closed").map((t) => ({ t: t.closeTime || "", html: `<div class="jTop"><span class="t">${esc(t.closeTime || "")}</span><span class="badge spot">청산</span><b>${esc(t.coin)}</b>${t.pnl != null ? `<b class="${sgn(t.pnl)}">${money(t.pnl, curOf(t))}</b>` : ""}</div>${t.lesson ? `<p>${esc(t.lesson)}</p>` : ""}` })),
-    ].sort((a, b) => b.t.localeCompare(a.t));
-    $("dayList").innerHTML = items.length ? `<div class="jList">${items.map((i) => `<div class="jEnt${i.j ? " my" : " tr"}"${i.id ? ` data-id="${i.id}"` : ""}>${i.html}</div>`).join("")}</div>` : `<div class="empty">이날의 기록이 없어요.</div>`;
-    // 내 일지 카드를 누르면 수정·삭제 버튼이 나옴
+    const all = [...new Set(st.journal.map((j) => j.date))].sort().reverse(), days = all.slice(0, feedDays), td = today();
+    const card = (j) => `<div class="jEnt my" data-id="${j.id}"><div class="jTop"><span class="t">${esc(j.time || "")}</span>${kindName(j) ? `<span class="badge ${j.kind === "talk" ? "open" : "spot"}">${kindName(j)}</span>` : ""}${j.mood && j.mood.length ? `<span class="mut sm">${esc(j.mood.join(" · "))}</span>` : ""}</div>${j.text ? `<p${j.kind === "talk" ? ' class="talkTxt"' : ""}>${esc(j.text)}</p>` : ""}${j.img ? `<img class="thumb" data-img="${j.id}" src="${j.img}" alt="첨부 사진">` : ""}<div class="jAct"><button class="ghost sm" data-edit="${j.id}"${isDiary(j) ? "" : " hidden"}>수정</button><button class="ghost sm danger" data-del="${j.id}">삭제</button></div></div>`;
+    $("dayList").innerHTML = days.length ? days.map((d) => {
+      const js = st.journal.filter((j) => j.date === d).sort((a, b) => (b.time || "").localeCompare(a.time || ""));
+      return `<div class="jDayG" data-day="${d}"><div class="jDayH"><b>${dayLbl(d)}</b>${d === td ? `<span class="badge open">오늘</span>` : ""}</div><div class="jList">${js.map(card).join("")}</div></div>`;
+    }).join("") + (all.length > days.length ? `<button class="ghost pMore" id="pMore" type="button">더 보기 (${all.length - days.length}일)</button>` : "")
+      : `<div class="empty">아직 일지가 없어요. + 쓰기를 눌러 첫 일지를 적어 보세요.</div>`;
+    if ($("pMore")) $("pMore").onclick = () => { feedDays += 30; renderJournal(); };
+    // 카드를 누르면 수정·삭제 버튼이 나옴
     $("dayList").querySelectorAll(".jEnt.my").forEach((el) => el.onclick = (e) => { if (e.target.closest("button,img")) return; const on = !el.classList.contains("open"); $("dayList").querySelectorAll(".jEnt.open").forEach((x) => x.classList.remove("open")); el.classList.toggle("open", on); });
     $("dayList").querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => {
       const j = st.journal.find((x) => x.id === b.dataset.edit); if (!j) return;
@@ -960,13 +966,6 @@
       if (b.dataset.s !== "1") { b.dataset.s = "1"; b.textContent = "한 번 더 누르면 삭제"; return; }
       await Store.del("journal", b.dataset.del); await loadData(); renderJournal();
     });
-    const all = [...new Set(st.journal.filter((j) => j.date !== d).map((j) => j.date))].sort().reverse(), days = all.slice(0, pastAll ? 60 : 7);
-    $("pastList").innerHTML = days.length ? `<div class="pList">${days.map((day) => {
-      const js = st.journal.filter((j) => j.date === day), first = js.find(isDiary) || js[0];
-      return `<button class="pRow" type="button" data-d="${day}"><span class="pd">${dayLbl(day).replace("월 ", "/").replace("일", "")}</span><span class="px">${esc((first.text || (first.img ? "사진" : "")).split("\n")[0])}</span>${js.length > 1 ? `<span class="pn">${js.length}</span>` : ""}</button>`;
-    }).join("")}</div>${all.length > days.length ? `<button class="ghost pMore" id="pMore" type="button">더 보기 (${all.length - days.length}일)</button>` : ""}` : `<div class="empty">지난 일지가 없어요.</div>`;
-    $("pastList").querySelectorAll(".pRow").forEach((el) => el.onclick = () => { $("jDate").value = el.dataset.d; $("jDate").onchange(); scrollTo({ top: 0, behavior: "smooth" }); });
-    if ($("pMore")) $("pMore").onclick = () => { pastAll = true; renderJournal(); };
   }
 
   // ---------- 회계 ----------
