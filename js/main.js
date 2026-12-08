@@ -516,6 +516,11 @@
         ${grp("종료 (익절·손절)", cl)}${grp("진입", ins)}${grp("보유 중", held)}
         ${!cl.length && !ins.length && !held.length ? `<div class="empty" style="padding:14px">이날은 매매가 없어요.</div>` : ""}</div>`;
     }
+    // 그날 일지: 매매 아래에 짧게, 누르면 일지 화면에서 그날 전체 (2026-12-08 사용자 요청)
+    const js = st.journal.filter((j) => j.date === sel).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+    const kindName = (j) => j.kind === "memo" && j.trade ? "체크" : j.kind === "shot" ? "차트" : j.kind === "talk" ? "상담" : "일지";
+    detail += `<div class="tgroup dayJ"><div class="tday"><span>일지</span><span>${js.length ? js.length + "개" : ""}</span></div>
+      ${js.length ? js.map((j) => `<button class="jline" type="button"><span class="jt">${esc(j.time || "")}</span><span class="badge ${j.kind === "talk" ? "open" : "spot"}">${kindName(j)}</span>${j.mood && j.mood.length ? `<span class="mut sm">${esc(j.mood.join(" · "))}</span>` : ""}${j.text ? `<p>${esc(j.text)}</p>` : j.img ? `<p class="mut">사진</p>` : ""}</button>`).join("") : `<div class="empty" style="padding:14px">이날은 일지가 없어요.</div>`}</div>`;
     return detail + `<button class="ghost calAll" id="calAll">전체 기록 보기</button>`;
   }
   function renderTrades() {
@@ -524,6 +529,7 @@
     if (calSel) {
       box.innerHTML = dayDetail(calSel);
       box.querySelectorAll(".tline").forEach((el) => el.onclick = () => tradeDetail(el.dataset.id));
+      box.querySelectorAll(".jline").forEach((el) => el.onclick = () => { $("jDate").value = calSel; openRec("vJournal"); $("jDate").onchange(); scrollTo({ top: 0 }); });
       $("calAll").onclick = () => { calSel = null; renderTrades(); };
       return;
     }
