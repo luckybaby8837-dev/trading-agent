@@ -9,6 +9,8 @@ const Market = (() => {
     "1w": { iv: "W", ms: 7 * 1440 * 60e3, name: "주봉" },
   };
   const COINS = ["BTC", "ETH"];
+  // 차트에서만 보는 코인 (온도·리플, 2026-12-10 사용자 요청) — 고래·청산·ETF 등 다른 화면엔 안 들어감
+  const CHART = ["BTC", "ETH", "XRP", "ONDO"];
 
   const BN_FROM = Date.UTC(2020, 0, 1), BN_IV = { "15m": "15m", "1h": "1h", "4h": "4h", "1d": "1d", "1w": "1w" };
   // before: 이 시각 이전 캔들만 (예전 차트 더 불러올 때)
@@ -115,5 +117,5 @@ const Market = (() => {
     } catch {}
     return null;
   }
-  return { TF, COINS, klines, sub, unsub, on, upbit, usdkrw, longShort };
+  return { TF, COINS, CHART, klines, sub, unsub, on, upbit, usdkrw, longShort };
 })();

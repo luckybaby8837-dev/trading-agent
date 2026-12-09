@@ -172,7 +172,7 @@
   });
 
   // ---------- 상단 시세 ----------
-  seg($("coinSeg"), Market.COINS.map((c) => [c, c]), st.coin, (c) => { st.coin = c; Store.pref.set("coin", c); loadChart(); renderTop(); });
+  seg($("coinSeg"), Market.CHART.map((c) => [c, c]), st.coin, (c) => { st.coin = c; Store.pref.set("coin", c); loadChart(); renderTop(); });
   Market.on("ticker", (sym, d) => {
     const o = (st.tick[sym] = st.tick[sym] || {});
     if (d.lastPrice) o.last = +d.lastPrice;
@@ -204,7 +204,7 @@
   }
   async function pollUpbit() {
     if (document.hidden) return;
-    try { st.upbit = await Market.upbit(st.trades.filter((t) => t.status === "open" && t.venue === "upbit").map((t) => t.coin)); renderTop(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vMarket").classList.contains("on")) renderKp(); homeSoon(); } catch {}
+    try { st.upbit = await Market.upbit(st.trades.filter((t) => t.status === "open" && t.venue === "upbit").map((t) => t.coin).concat(Market.CHART)); renderTop(); if ($("vAcct").classList.contains("on")) renderAcct(); if ($("vMarket").classList.contains("on")) renderKp(); homeSoon(); } catch {}
   }
   async function loadFx() {
     const f = await Market.usdkrw();
@@ -224,7 +224,7 @@
   Chart.init($("chart"));
   function buildTfSeg() { seg($("tfSeg"), Object.entries(Market.TF).map(([k, v]) => [v.name, k]), st.tf, (t) => { st.tf = t; Store.pref.set("tf", t); loadChart(); }); }
   buildTfSeg();
-  function buildCoinSeg() { seg($("coinSeg"), Market.COINS.map((c) => [c, c]), st.coin, (c) => { st.coin = c; Store.pref.set("coin", c); loadChart(); renderTop(); }); }
+  function buildCoinSeg() { seg($("coinSeg"), Market.CHART.map((c) => [c, c]), st.coin, (c) => { st.coin = c; Store.pref.set("coin", c); loadChart(); renderTop(); }); }
   async function setChart(coin, tf) {
     if (coin === st.coin && (!tf || tf === st.tf)) return;
     st.coin = coin; Store.pref.set("coin", coin);
@@ -248,7 +248,7 @@
     Market.unsub(curTopics.filter((t) => !topics.includes(t)));
     Market.sub(topics); curTopics = topics;
   }
-  Market.sub(Market.COINS.map((c) => `tickers.${c}USDT`));
+  Market.sub(Market.CHART.map((c) => `tickers.${c}USDT`));
 
   // 지표 메뉴
   const IND = [["ichi", "일목균형표"], ["bb", "볼린저밴드"], ["vol", "거래량"], ["rsi", "RSI"], ["band", "손절 범위 ±1%"], ["dbl", "내 눌림 진입"], ["fg", "극도의 공포 (코인마켓캡 5↓ 빨강 · 10↓ 주황)"]];
@@ -735,7 +735,7 @@
   // 진입 차트 자동 캡처: 근거에 적은 시간봉(15분이면 15분, 1시간이면 1시간)으로 찍어서
   // ① 매매 기록의 '진입 때 차트' ② 일지(차트 기록)에 넣음. 다 찍으면 보던 차트로 돌아감
   async function captureEntry(t) {
-    if (!Market.COINS.includes(t.coin)) return null;
+    if (!Market.CHART.includes(t.coin)) return null;
     const tf = Market.TF[t.tf] ? t.tf : st.tf, prev = { coin: st.coin, tf: st.tf };
     await setChart(t.coin, tf);
     const img = await chartShot();
@@ -755,7 +755,7 @@
   // 진입 근거 빠른 입력 (칩 · 시간봉 · 한 줄 메모 · 심리 · 차트 그림)
   function basisForm(id) {
     const t = st.trades.find((x) => x.id === id); if (!t) return;
-    const chartOk = t.venue !== "upbit" && Market.COINS.includes(t.coin);
+    const chartOk = t.venue !== "upbit" && Market.CHART.includes(t.coin);
     sheet(`<div class="sh"><h2><span class="badge ${t.side === "buy" ? "spot" : t.side}">${sideName[t.side]}</span>${esc(t.coin)} 진입 근거</h2><button class="ghost" id="shX">닫기</button></div>
       <div class="card">
         <div class="mut sm">진입 ${t.en ? Chart.fmtP(t.en) : "—"}${t.qty ? ` · ${t.qty}개` : ""}${t.sl ? ` · 손절 ${Chart.fmtP(t.sl)}` : ""}${t.tp ? ` · 익절 ${Chart.fmtP(t.tp)}` : ""}</div>

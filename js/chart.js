@@ -172,12 +172,14 @@ const Chart = (() => {
 
   function fmtP(p) {
     if (!isFinite(p)) return "";
-    return p >= 1000 ? p.toLocaleString("en-US", { maximumFractionDigits: 1 }) : p.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    return p >= 1000 ? p.toLocaleString("en-US", { maximumFractionDigits: 1 }) : p.toLocaleString("en-US", { maximumFractionDigits: p < 10 ? 4 : 2 });
   }
 
   // ---------- 데이터 ----------
   function setData(c, t, list) {
     coin = c; tf = t; bars = list; older = { busy: false, done: false, key: c + "|" + t };
+    const lo = list.length && list[list.length - 1].c < 10; // 1달러 근처 코인(리플·온도)은 소수 4자리
+    S.candle.applyOptions({ priceFormat: { type: "price", precision: lo ? 4 : 2, minMove: lo ? 0.0001 : 0.01 } });
     recalc(true);
     goNow(); requestAnimationFrame(fitRecent);
   }
