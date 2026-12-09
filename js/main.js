@@ -282,12 +282,13 @@
     channel: '<svg viewBox="0 0 24 24"><path d="M3 15L15 4M9 20L21 9"/></svg>',
     fib: '<svg viewBox="0 0 24 24"><path d="M3 5h18M3 10h18M3 14h18M3 19h18"/></svg>',
     fibx: '<svg viewBox="0 0 24 24"><path d="M3 19l5-9 4 5"/><path d="M12 4h9M12 8h9M12 12h9"/></svg>',
+    edit: '<svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg>',
     erase: '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>',
   };
-  const TOOLS = [["hline", "수평선"], ["tline", "추세선"], ["channel", "평행채널"], ["fib", "피보"], ["fibx", "확장 피보"], ["erase", "지우기"]];
+  const TOOLS = [["hline", "수평선"], ["tline", "추세선"], ["channel", "평행채널"], ["fib", "피보"], ["fibx", "확장 피보"], ["edit", "고치기"], ["erase", "지우기"]];
   const HINT = {
     hline: ["가격을 한 번 누르세요"], tline: ["시작점을 누르세요", "끝점을 누르세요"], fib: ["시작점(1)을 누르세요", "끝점(0)을 누르세요"], fibx: ["추세 시작점(A)을 누르세요", "추세 끝점(B)을 누르세요", "되돌림 지점(C)을 누르세요"],
-    channel: ["기준선 시작점을 누르세요", "기준선 끝점을 누르세요", "반대쪽 선 위치를 누르세요"], erase: ["지울 선을 누르세요"],
+    channel: ["기준선 시작점을 누르세요", "기준선 끝점을 누르세요", "반대쪽 선 위치를 누르세요"], erase: ["지울 선을 누르세요"], edit: ["동그라미를 끌면 그 점만, 선을 끌면 선 전체가 움직여요"],
   };
   let activeTool = null, step = 0;
   function buildTools() {
@@ -302,12 +303,14 @@
         const d = { id: Store.uid("d"), coin: st.coin, tf: st.tf, ...r.add };
         await Store.put("drawings", d); await loadDrawings();
         toast("선을 저장했어요"); stopTool();
+      } else if (r.edit) {
+        await Store.put("drawings", r.edit); await loadDrawings(); toast("선을 고쳤어요");
       } else if (r.erase) {
         await Store.del("drawings", r.erase.id); await loadDrawings(); toast("선을 지웠어요");
       }
     });
   }
-  function stepCount() { if (activeTool && activeTool !== "erase") { step++; hint(); } }
+  function stepCount() { if (activeTool && activeTool !== "erase" && activeTool !== "edit") { step++; hint(); } }
   function stopTool() { activeTool = null; step = 0; Chart.setTool(null); buildTools(); hint(); }
   // 선은 그린 시간봉과 그보다 작은 시간봉에서만 보임 (15분봉에 그린 채널이 주봉에서 한 캔들 안에 뭉개지지 않게)
   // 예전에 그린 선(시간봉 기록 없음)은, 지금 시간봉 캔들 2개보다 짧으면 숨김

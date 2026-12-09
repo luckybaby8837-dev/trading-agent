@@ -124,6 +124,8 @@ const Chart = (() => {
     ctx = ov.getContext("2d");
     ov.addEventListener("pointerdown", onDown);
     ov.addEventListener("pointermove", onMove);
+    ov.addEventListener("pointerup", onUp);
+    ov.addEventListener("pointercancel", onUp);
     el.addEventListener("pointerleave", () => { hover = null; sig = ""; });
     ["pointerdown", "wheel", "touchstart"].forEach((e) => el.addEventListener(e, () => (moved = true), { passive: true }));
     let lastW = 0;
@@ -319,6 +321,7 @@ const Chart = (() => {
     if (show.dbl) dblPaint(P);
     for (const d of drawings) paint(d, P, false);
     if (tool && temp.length && hover) paint(preview(), P, true);
+    handlesPaint();
     ctx.restore();
     if (show.rsi) rsiAxis(P, W);
     rsiCross(P, W);
@@ -498,7 +501,8 @@ const Chart = (() => {
   function setTool(t, done) {
     tool = t; temp = []; onDrawDone = done; sig = "";
     ov.style.pointerEvents = t ? "auto" : "none";
-    ov.style.cursor = t === "erase" ? "pointer" : t ? "crosshair" : "default";
+    ov.style.cursor = t === "erase" ? "pointer" : t === "edit" ? "default" : t ? "crosshair" : "default";
+    drag = null; hoverHit = null;
     chart.applyOptions({ handleScroll: !t, handleScale: !t });
   }
   function pt(ev) {
@@ -528,12 +532,70 @@ const Chart = (() => {
     if (!tool) return;
     const q = pt(ev); hover = q;
     if (tool === "erase") { hoverHit = hit(q.x, q.y); sig = ""; }
+    if (tool === "edit") {
+      if (drag) dragTo(q);
+      else { const h = handleAt(q.x, q.y); hoverHit = h ? h.d : hit(q.x, q.y); ov.style.cursor = h ? "grab" : hoverHit ? "move" : "default"; }
+      sig = "";
+    }
+  }
+  // ---------- 선 고치기: 점을 끌면 그 점만, 선을 끌면 선 전체가 움직임 (2026-12-09 사용자 요청) ----------
+  let drag = null;
+  const PTS = ["a", "b", "c"];
+  function handleAt(x, y) {
+    let best = null, bd = 16;
+    for (const d of drawings) for (const k of PTS) {
+      if (!d[k]) continue;
+      const hx = X(d[k].t), hy = Y(d[k].p);
+      if (hx == null || hy == null) continue;
+      const dist = Math.hypot(hx - x, hy - y);
+      if (dist < bd) { bd = dist; best = { d, k }; }
+    }
+    return best;
+  }
+  function dragTo(q) {
+    const d = drag.d;
+    if (drag.k) { d[drag.k] = { t: q.t, p: q.p }; return; }
+    // 선 전체: 시작할 때 모양에서 시간·가격 차이만큼 옮김 (자석 없이)
+    const raw = S.candle.coordinateToPrice(q.y), L = chart.timeScale().coordinateToLogical(q.x);
+    if (raw == null || L == null) return;
+    const dt = Math.round((lToT(L) - drag.t0) / ms()) * ms();
+    const mv = (p) => (log ? p * raw / drag.p0 : p + raw - drag.p0);
+    if (d.type === "hline") { d.p = mv(drag.orig.p); return; }
+    for (const k of PTS) if (drag.orig[k]) d[k] = { t: drag.orig[k].t + dt, p: mv(drag.orig[k].p) };
+  }
+  function onUp() {
+    if (!drag) return;
+    const d = drag.d, moved = JSON.stringify(PTS.map((k) => d[k]).concat(d.p)) !== drag.sig;
+    drag = null; sig = "";
+    if (moved && onDrawDone) onDrawDone({ edit: d });
+  }
+  function handlesPaint() {
+    if (tool !== "edit") return;
+    ctx.save();
+    for (const d of drawings) for (const k of PTS) {
+      if (!d[k]) continue;
+      const hx = X(d[k].t), hy = Y(d[k].p);
+      if (hx == null || hy == null) continue;
+      ctx.beginPath(); ctx.arc(hx, hy, drag && drag.d === d && drag.k === k ? 7 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = css("--chart-bg"); ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = d.color || css("--draw"); ctx.stroke();
+    }
+    ctx.restore();
   }
   function onDown(ev) {
     if (!tool) return;
     ev.preventDefault();
     const q = pt(ev); hover = q;
     if (q.y > pane().ph) return;
+    if (tool === "edit") {
+      const h = handleAt(q.x, q.y), d = h ? h.d : hit(q.x, q.y);
+      if (!d) return;
+      try { ov.setPointerCapture(ev.pointerId); } catch {}
+      const L = chart.timeScale().coordinateToLogical(q.x);
+      drag = { d, k: h ? h.k : null, orig: JSON.parse(JSON.stringify(d)), t0: lToT(L), p0: S.candle.coordinateToPrice(q.y), sig: JSON.stringify(PTS.map((k) => d[k]).concat(d.p)) };
+      hoverHit = d; sig = "";
+      return;
+    }
     if (tool === "erase") {
       const d = hit(q.x, q.y);
       if (d && onDrawDone) onDrawDone({ erase: d });

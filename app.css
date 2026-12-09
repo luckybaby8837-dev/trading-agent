@@ -67,8 +67,8 @@ main{padding:0 0 calc(var(--tab) + env(safe-area-inset-bottom) + 12px)}
 .bar.tools{justify-content:space-between;padding:8px 0 4px}
 .tools-g{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .tools-g::-webkit-scrollbar{display:none}
-@media (max-width:620px){.bar.tools{gap:4px;padding:6px 0 2px;align-items:stretch}.tools-g{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;flex:1 1 0;min-width:0;overflow:visible}
-.tools-g button{min-width:0;flex-direction:column;justify-content:center;gap:3px;padding:4px 0;min-height:48px;font-size:11px;letter-spacing:-.4px}.tools-g button svg{width:18px;height:18px}
+@media (max-width:620px){.bar.tools{gap:4px;padding:6px 0 2px;align-items:stretch}.tools-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;flex:1 1 0;min-width:0;overflow:visible}
+.tools-g button{min-width:0;flex-direction:column;justify-content:center;gap:3px;padding:4px 0;min-height:48px;font-size:10.5px;letter-spacing:-.6px}.tools-g button svg{width:18px;height:18px}
 .bar.tools .primary{width:46px;padding:4px;font-size:12.5px;line-height:1.2;white-space:normal;word-break:keep-all}}
 .tools-g button{min-height:38px;padding:6px 11px;font-size:13px;white-space:nowrap;display:flex;align-items:center;gap:5px}
 .tools-g button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
