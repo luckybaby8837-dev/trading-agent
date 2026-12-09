@@ -200,7 +200,7 @@
     const k = kimp(st.coin);
     $("kpLine").innerHTML = "김프 " + (k == null ? "—" : `<b class="${sgn(k)}">${pctS(k)}</b>`);
     $("fxLine").textContent = st.fx ? "환율 ₩" + st.fx.rate.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "환율 —";
-    document.title = (p ? Chart.fmtP(p) + " · " : "") + st.coin + " 트레이딩 에이전트";
+    document.title = st.coin + " 트레이딩 에이전트"; // 탭 제목엔 가격 안 넣음 (너무 자주 바뀌어서, 2026-12-10 사용자 요청)
   }
   async function pollUpbit() {
     if (document.hidden) return;
