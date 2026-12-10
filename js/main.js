@@ -1677,7 +1677,7 @@
     const okx = st.whaleSrc !== "binance";
     $("whSrc").textContent = okx ? "OKX 선물 · 롱 비중" : "바이낸스 선물 · 롱 비중 (OKX 자료를 못 받아 대신)";
     $("whNote").textContent = okx
-      ? "고래 = OKX에서 미결제 포지션 규모 상위 5% 트레이더의 포지션 기준, 전체 = OKX 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일, 1시간마다 갱신돼요."
+      ? "고래 = OKX에서 미결제 포지션 규모 상위 5% 트레이더의 포지션 기준, 전체 = OKX 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일, 10~20분마다 갱신돼요."
       : "고래 = 바이낸스 증거금 상위 20% 계좌의 포지션 기준, 전체 = 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일이에요.";
     box.innerHTML = `<div class="seg" id="whSeg" style="margin-bottom:8px"></div>` + [whCoin].map((c) => {
       const s = whaleSum(c);
