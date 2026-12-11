@@ -329,6 +329,19 @@
   $("chart").querySelector(".overlay").addEventListener("pointerdown", stepCount);
 
   // 지금 차트(그린 선·포지션 선 포함)를 일지에 넣기
+  // 패턴 도감 (2026-12-11 사용자 요청)
+  let patKind = Store.pref.get("patKind", "candle");
+  function openPatterns() {
+    sheet(`<div class="sh"><h2>패턴 도감</h2><button class="ghost" id="shX">닫기</button></div>
+      <div class="seg" id="patSeg" style="margin-bottom:6px"></div>
+      <p class="mut sm" style="margin:0 0 10px">교과서에 나오는 모양이에요. 그대로 움직인다는 보장은 없어요.</p>
+      <div class="patList" id="patList"></div>`);
+    $("shX").onclick = closeSheet;
+    const draw = () => { $("patList").innerHTML = Patterns.html(patKind); };
+    seg($("patSeg"), [["캔들 패턴", "candle"], ["차트 패턴", "chart"]], patKind, (v) => { patKind = v; Store.pref.set("patKind", v); draw(); $("sheet").scrollTop = 0; });
+    draw();
+  }
+  $("patBtn").onclick = openPatterns;
   $("shotBtn").onclick = async () => {
     stopTool();
     const img = await chartShot();
