@@ -485,8 +485,8 @@
       const tp = cl.filter(isWin).length, sl = cl.filter(isLoss).length, be = cl.filter(isBE).length;
       mTp += tp; mSl += sl; mBe += be; if (sum == null) mOk = false; else mSum += sum;
       const ins = live.filter((t) => t.date === d).length;
-      const hb = bars.filter((b) => b.s <= d && d <= b.e && b.lane < 3);
-      cells.push(`<button class="cd${cl.length && be < cl.length ? (sum > 0 ? " win" : sum < 0 ? " loss" : "") : ""}${d === td ? " today" : ""}${d === calSel ? " sel" : ""}" data-d="${d}">
+      const hb = bars.filter((b) => b.s <= d && d <= b.e && b.lane < 3), col = (first.getDay() + n - 1) % 7;
+      cells.push(`<button class="cd${col === 0 ? " c0" : col === 6 ? " c6" : ""}${cl.length && be < cl.length ? (sum > 0 ? " win" : sum < 0 ? " loss" : "") : ""}${d === td ? " today" : ""}${d === calSel ? " sel" : ""}" data-d="${d}">
         <span class="cn">${n}</span>
         ${cl.length && sum != null ? `<b class="${sgn(sum)}">${shortC(sum)}</b>` : ""}
         <span class="cm">${tp ? `<i class="tp">익${tp > 1 ? tp : ""}</i>` : ""}${sl ? `<i class="sl">손${sl > 1 ? sl : ""}</i>` : ""}${be ? `<i class="be">본${be > 1 ? be : ""}</i>` : ""}${ins ? `<i class="in">●${ins > 1 ? ins : ""}</i>` : ""}</span>

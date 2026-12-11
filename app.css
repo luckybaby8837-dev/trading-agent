@@ -371,6 +371,7 @@ body.mkOpen{overflow:hidden}
 .cm i.tp{color:var(--up)}.cm i.sl{color:var(--dn)}.cm i.in{color:var(--ac)}
 .cd .hold{position:absolute;left:0;right:0;bottom:3px;height:16px;pointer-events:none}
 .cd .hold i{position:absolute;left:-2px;right:-2px;height:4px;background:var(--mut)}.cd .hold i.s{left:0;border-radius:2px 0 0 2px}.cd .hold i.e{right:0;border-radius:0 2px 2px 0}.cd .hold i.s.e{border-radius:2px}
+.cd.c0 .hold i{left:0}.cd.c6 .hold i{right:0} /* 일요일·토요일 칸은 띠가 칸 밖으로 안 삐져나가게 (2026-12-11 사용자 요청) */
 .hold-k{display:block;height:3px;border-radius:2px;background:var(--mut)}
 .hold i.long,.hold-k.long{background:var(--up)}.hold i.short,.hold-k.short{background:var(--dn)}.hold i.spot,.hold-k.spot{background:var(--pu)}
 .clg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--mut);padding:10px 2px 0}
