@@ -1,6 +1,6 @@
 // 패턴 도감 (2026-12-11 사용자 요청)
 // 차트 패턴 16개 = 트레이딩뷰 "All Chart Patterns" 규칙(모양 · 완성 · 목표 · 실패 · 설정)을 그대로 정리
-// 그림은 모두 코드로 그림. 참고용 설명일 뿐, 매매 신호가 아님
+// 그림은 모두 코드로 그림 (캔들+거래량). 실제 예시·도달률은 js/patdata.json (과거 캔들에서 미리 계산). 참고용 설명일 뿐, 매매 신호가 아님
 const Patterns = (() => {
   // ---------- 차트 패턴 그림 ----------
   // 좌표: x 0~100(시간), y = 가격(위가 큼, 화면에 맞게 자동 확대)
@@ -139,53 +139,151 @@ const Patterns = (() => {
   const SIG = { up: ["상승 쪽", "up"], down: ["하락 쪽", "dn"], mid: ["방향 모름", "mid"] };
   const CIR = ["", "①", "②", "③", "④", "⑤", "⑥"];
 
-  // 그림 그리기. big = 자세히 보기 (글씨 포함)
-  function chartSvg(p, big) {
-    const g = p.g, W = big ? 340 : 120, H = big ? 220 : 76, L = big ? 10 : 4, R = big ? 64 : 4, T = big ? 22 : 5, B = big ? 24 : 5;
-    const ys = [...g.p.map((q) => q[1]), ...g.l.flatMap((q) => [q[1], q[3]]), g.h[1], g.h[2], g.t[1], g.t[2], g.f[1], ...(g.t2 ? [g.t2[2]] : [])];
-    const lo = Math.min(...ys), hi = Math.max(...ys);
-    const X = (x) => L + x / 100 * (W - L - R), Y = (y) => T + (hi - y) / (hi - lo) * (H - T - B);
-    const f = (v) => v.toFixed(1);
-    let s = "";
-    // 실패선
-    s += `<line class="pf" x1="${f(X(g.f[0]))}" y1="${f(Y(g.f[1]))}" x2="${f(X(100))}" y2="${f(Y(g.f[1]))}"/>`;
-    if (big) s += `<text class="tf" x="${f(X(100) + 4)}" y="${f(Y(g.f[1]) + 4)}">실패선</text>`;
-    // 보조선 (넥라인 · 추세선)
-    for (const [a, b, c, d, n] of g.l) {
-      s += `<line class="pl" x1="${f(X(a))}" y1="${f(Y(b))}" x2="${f(X(c))}" y2="${f(Y(d))}"/>`;
-      if (big && n) s += `<text class="tl" x="${f(X(c) + 4)}" y="${f(Y(d) + 4)}">${n}</text>`;
-    }
-    // 목표 화살표
-    const arrow = (x, y1, y2, cls) => {
-      const up = y2 > y1, ah = big ? 6 : 3;
-      return `<line class="${cls}" x1="${f(X(x))}" y1="${f(Y(y1))}" x2="${f(X(x))}" y2="${f(Y(y2))}"/><path class="${cls}H" d="M${f(X(x) - ah)},${f(Y(y2) + (up ? ah : -ah))}L${f(X(x))},${f(Y(y2))}L${f(X(x) + ah)},${f(Y(y2) + (up ? ah : -ah))}"/>`;
+  // ---------- 차트 그림 (트레이딩뷰 같은 캔들 + 거래량) ----------
+  // sp: { c:[[시,고,저,종,거래량]], p:[[봉,가격,번호]], l:[[봉1,가1,봉2,가2,이름]], b:[봉,가격], T, T2, F, Fx, h:[봉,y1,y2,이름], tx, t2x, res, end, axis, t0, sec, coin, tf }
+  const TFN = { "1d": "일봉", "4h": "4시간봉", "1h": "1시간봉" };
+  const pad2 = (v) => String(v).padStart(2, "0");
+  function dstr(sp, i, withTime) {
+    const d = new Date((sp.t0 + i * sp.sec) * 1000);
+    const s = `${String(d.getFullYear()).slice(2)}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`;
+    return withTime && sp.sec < 86400 ? `${s} ${pad2(d.getHours())}시` : s;
+  }
+  const money = (v) => v >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(v < 10 ? 3 : 1);
+  function ticks(lo, hi, n) {
+    const raw = (hi - lo) / n, m = Math.pow(10, Math.floor(Math.log10(raw))), st = [1, 2, 2.5, 5, 10].map((k) => k * m).find((k) => k >= raw);
+    const out = [];
+    for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) out.push(v);
+    return out;
+  }
+  // 교과서 그림 → 캔들로 바꾸기 (항상 같은 모양이 나오게 고정 난수)
+  function bookSpec(p) {
+    const g = p.g, N = 46, xi = (x) => Math.max(0, Math.min(N - 1, Math.round(x / 100 * (N - 1)))), P = g.p;
+    const f = (x) => {
+      for (let k = 1; k < P.length; k++) if (x <= P[k][0]) { const [x0, y0] = P[k - 1], [x1, y1] = P[k]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0 || 1); }
+      return P[P.length - 1][1];
     };
-    s += `<line class="pt0" x1="${f(X(g.b[0]))}" y1="${f(Y(g.t[2]))}" x2="${f(X(100))}" y2="${f(Y(g.t[2]))}"/>`;
-    s += arrow(g.t[0], g.t[1], g.t[2], "pt");
-    if (big) s += `<text class="tt" x="${f(X(100) + 4)}" y="${f(Y(g.t[2]) + 4)}">목표</text>`;
-    if (g.t2) {
-      s += arrow(g.t2[0], g.t2[1], g.t2[2], "pt2");
-      if (big) s += `<text class="tt2" x="${f(X(g.t2[0]) + 6)}" y="${f(Y(g.t2[2]) + 4)}">반대로 뚫리면</text>`;
-    }
-    // 높이 재는 화살표 (양쪽 끝)
-    const hx = X(g.h[0]), hy1 = Y(g.h[1]), hy2 = Y(g.h[2]);
-    s += `<line class="ph" x1="${f(hx)}" y1="${f(hy1)}" x2="${f(hx)}" y2="${f(hy2)}"/>`;
-    if (big) {
-      s += `<line class="ph" x1="${f(hx - 4)}" y1="${f(hy1)}" x2="${f(hx + 4)}" y2="${f(hy1)}"/><line class="ph" x1="${f(hx - 4)}" y1="${f(hy2)}" x2="${f(hx + 4)}" y2="${f(hy2)}"/>`;
-      s += g.h[0] < 15 ? `<text class="th" x="${f(hx - 3)}" y="${f(Math.min(hy1, hy2) - 7)}">${g.h[3]}</text>` : `<text class="th" x="${f(hx + 5)}" y="${f((hy1 + hy2) / 2 + 4)}">${g.h[3]}</text>`;
-    }
-    // 가격 흐름
-    s += `<path class="pp" d="${g.p.map((q, i) => `${i ? "L" : "M"}${f(X(q[0]))},${f(Y(q[1]))}`).join("")}"/>`;
-    // 번호
-    if (big) g.p.forEach((q, i) => {
+    let seed = 7 + p.id.split("").reduce((a, ch) => a * 31 + ch.charCodeAt(0), 0) % 9973;
+    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const ys = P.map((q) => q[1]), rng = Math.max(...ys) - Math.min(...ys), nz = rng * 0.022;
+    const dir = g.t[2] > g.t[1] ? 1 : -1, bi = xi(g.b[0]);
+    const piv = {};
+    P.forEach((q, k) => {
       if (!q[2]) return;
-      const pr = g.p[i - 1], nx = g.p[i + 1], top = (!pr || q[1] >= pr[1]) && (!nx || q[1] >= nx[1]);
-      s += `<circle class="pn" cx="${f(X(q[0]))}" cy="${f(Y(q[1]))}" r="3"/><text class="tn" x="${f(X(q[0]))}" y="${f(Y(q[1]) + (top ? -8 : 17))}">${CIR[q[2]]}</text>`;
+      const pr = P[k - 1], nx = P[k + 1];
+      piv[xi(q[0])] = { y: q[1], top: (!pr || q[1] >= pr[1]) && (!nx || q[1] >= nx[1]), n: q[2] };
     });
-    // 돌파점
-    s += `<circle class="pb" cx="${f(X(g.b[0]))}" cy="${f(Y(g.b[1]))}" r="${big ? 5 : 3}"/>`;
-    if (big) { const up = g.t[2] > g.t[1]; s += `<text class="tb" text-anchor="end" x="${f(X(g.b[0]) - 8)}" y="${f(Y(g.b[1]) + (up ? -8 : 16))}">돌파</text>`; }
-    return `<svg viewBox="0 0 ${W} ${H}" class="patSvg${big ? " big" : ""} ${SIG[p.s][1]}">${s}</svg>`;
+    const c = []; let prev = f(0) - nz;
+    for (let i = 0; i < N; i++) {
+      const x = i / (N - 1) * 100, o = prev;
+      let cl = f(x) + (rnd() - 0.5) * nz * 2.6;
+      if (i === bi) cl = g.b[1] + dir * rng * 0.045;
+      let h = Math.max(o, cl) + rnd() * nz * 1.5, l = Math.min(o, cl) - rnd() * nz * 1.5;
+      const pv = piv[i];
+      if (pv && pv.top) { h = pv.y + nz * 0.6; cl = Math.min(cl, pv.y - nz * 0.8); }
+      if (pv && !pv.top) { l = pv.y - nz * 0.6; cl = Math.max(cl, pv.y + nz * 0.8); }
+      h = Math.max(h, o, cl); l = Math.min(l, o, cl);
+      const v = 30 + Math.abs(cl - o) / rng * 520 + rnd() * 18;
+      c.push([o, h, l, cl, i === bi ? v * 2.2 : v]);
+      prev = cl;
+    }
+    // 번호 점은 주변 캔들보다 확실히 튀어나오게
+    Object.entries(piv).forEach(([i, pv]) => {
+      i = +i;
+      for (let j = Math.max(0, i - 3); j <= Math.min(N - 1, i + 3); j++) if (j !== i) {
+        if (pv.top) c[j][1] = Math.min(c[j][1], c[i][1] - nz * 0.3); else c[j][2] = Math.max(c[j][2], c[i][2] + nz * 0.3);
+        c[j][1] = Math.max(c[j][1], c[j][0], c[j][3]); c[j][2] = Math.min(c[j][2], c[j][0], c[j][3]);
+      }
+    });
+    return {
+      c, p: Object.entries(piv).map(([i, pv]) => [+i, pv.top ? c[i][1] : c[i][2], pv.n]),
+      l: g.l.map(([a, b, cc, d, n]) => [xi(a), b, xi(cc), d, n]), b: [bi, g.b[1]], T: g.t[2], T2: g.t2 ? g.t2[2] : null,
+      F: g.f[1], Fx: xi(g.f[0]), h: [xi(g.h[0]), g.h[1], g.h[2], g.h[3]], tx: xi(g.t[0]), t2x: g.t2 ? xi(g.t2[0]) : 0, dir,
+    };
+  }
+  // 실제 예시 데이터 → 그림 정보
+  function realSpec(e) {
+    const dir = e.dir === "down" ? -1 : 1;
+    return { ...e, Fx: e.p[e.p.length - 1][0], tx: Math.min(e.c.length - 1, e.b[0] + 2), dir, axis: true };
+  }
+  function proSvg(sp, big) {
+    const W = big ? 360 : 160, H = big ? 252 : 92, L = big ? 4 : 3, R = big ? 54 : 3, T = big ? 22 : 4;
+    const PB = big ? 186 : H - 4, VT = 192, VB = 224, n = sp.c.length, cw = (W - L - R) / n;
+    const X = (i) => L + cw * (i + 0.5);
+    const vals = sp.c.flatMap((k) => [k[1], k[2]]).concat([sp.T, sp.F, sp.h[1], sp.h[2]], sp.T2 != null ? [sp.T2] : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals); const pd = (hi - lo) * 0.06; lo -= pd; hi += pd;
+    const Y = (v) => T + (hi - v) / (hi - lo) * (PB - T), f = (v) => v.toFixed(1);
+    let s = `<rect class="cBg" width="${W}" height="${H}"/>`;
+    // 격자 + 가격 눈금
+    if (big) {
+      ticks(lo, hi, 5).forEach((v) => {
+        s += `<line class="cGr" x1="0" x2="${W - R}" y1="${f(Y(v))}" y2="${f(Y(v))}"/>`;
+        if (sp.axis) s += `<text class="cAx" x="${W - R + 5}" y="${f(Y(v) + 3.5)}">${money(v)}</text>`;
+      });
+      const dl = [0.12, 0.42, 0.72].map((r) => Math.round(r * (n - 1)));
+      dl.forEach((i) => {
+        s += `<line class="cGr" x1="${f(X(i))}" x2="${f(X(i))}" y1="${T - 4}" y2="${VB}"/>`;
+        if (sp.axis) s += `<text class="cAx" text-anchor="middle" x="${f(X(i))}" y="${H - 9}">${dstr(sp, i)}</text>`;
+      });
+      s += `<line class="cGr2" x1="0" x2="${W - R}" y1="${VB + 0.5}" y2="${VB + 0.5}"/>`;
+      if (big) s += `<line class="cGr2" x1="${W - R + 0.5}" x2="${W - R + 0.5}" y1="0" y2="${H}"/>`;
+    }
+    // 거래량
+    if (big) {
+      const vm = Math.max(...sp.c.map((k) => k[4])) || 1;
+      sp.c.forEach((k, i) => { const hgt = k[4] / vm * (VB - VT); s += `<rect class="${k[3] >= k[0] ? "cVu" : "cVd"}" x="${f(X(i) - cw * 0.36)}" y="${f(VB - hgt)}" width="${f(Math.max(0.8, cw * 0.72))}" height="${f(hgt)}"/>`; });
+    }
+    // 캔들
+    const bw = Math.max(0.9, cw * 0.66);
+    sp.c.forEach((k, i) => {
+      const up = k[3] >= k[0], cls = up ? "cU" : "cD", x = X(i), top = Y(Math.max(k[0], k[3])), bh = Math.max(0.8, Math.abs(Y(k[0]) - Y(k[3])));
+      s += `<line class="${cls}" x1="${f(x)}" x2="${f(x)}" y1="${f(Y(k[1]))}" y2="${f(Y(k[2]))}"/><rect class="${cls}" x="${f(x - bw / 2)}" y="${f(top)}" width="${f(bw)}" height="${f(bh)}"/>`;
+    });
+    const xe = W - R;
+    // 넥라인 · 추세선
+    sp.l.forEach(([a, b, c2, d, nm]) => {
+      s += `<line class="cLn" x1="${f(X(a))}" y1="${f(Y(b))}" x2="${f(X(c2))}" y2="${f(Y(d))}"/>`;
+      if (big && nm) s += `<text class="cLt" text-anchor="end" x="${f(X(c2) - 2)}" y="${f(Y(d) + 13)}">${nm}</text>`;
+    });
+    // 실패선 · 목표선
+    s += `<line class="cF" x1="${f(X(sp.Fx))}" x2="${xe}" y1="${f(Y(sp.F))}" y2="${f(Y(sp.F))}"/>`;
+    s += `<line class="cT" x1="${f(X(sp.b[0]))}" x2="${xe}" y1="${f(Y(sp.T))}" y2="${f(Y(sp.T))}"/>`;
+    const arrow = (x, y1, y2, cls) => {
+      const ah = big ? 5 : 3, up = y2 > y1;
+      return `<line class="${cls}" x1="${f(X(x))}" x2="${f(X(x))}" y1="${f(Y(y1))}" y2="${f(Y(y2))}"/><path class="${cls}H" d="M${f(X(x) - ah)},${f(Y(y2) + (up ? ah : -ah))}L${f(X(x))},${f(Y(y2))}L${f(X(x) + ah)},${f(Y(y2) + (up ? ah : -ah))}"/>`;
+    };
+    s += arrow(sp.tx, sp.b[1], sp.T, "cTa");
+    if (sp.T2 != null) { s += `<line class="cT2" x1="${f(X(sp.b[0]))}" x2="${xe}" y1="${f(Y(sp.T2))}" y2="${f(Y(sp.T2))}"/>` + arrow(sp.t2x, sp.F, sp.T2, "cT2a"); }
+    // 높이 재는 곳
+    const hx = X(sp.h[0]), hy1 = Y(sp.h[1]), hy2 = Y(sp.h[2]);
+    s += `<line class="cH" x1="${f(hx)}" x2="${f(hx)}" y1="${f(hy1)}" y2="${f(hy2)}"/>`;
+    if (big) {
+      s += `<line class="cH" x1="${f(hx - 4)}" x2="${f(hx + 4)}" y1="${f(hy1)}" y2="${f(hy1)}"/><line class="cH" x1="${f(hx - 4)}" x2="${f(hx + 4)}" y1="${f(hy2)}" y2="${f(hy2)}"/>`;
+      const lx = hx + 6 + 40 > xe ? hx - 6 : hx + 6;
+      s += `<text class="cHt" ${lx < hx ? 'text-anchor="end" ' : ""}x="${f(lx)}" y="${f((hy1 + hy2) / 2 + 4)}">${sp.h[3]}</text>`;
+    }
+    // 패턴 선 (번호 점 잇기)
+    if (big) s += `<path class="cZ" d="${sp.p.map((q, i) => `${i ? "L" : "M"}${f(X(q[0]))},${f(Y(q[1]))}`).join("")}"/>`;
+    if (big) sp.p.forEach((q, i) => {
+      const pr = sp.p[i - 1], nx = sp.p[i + 1], top = (!pr || q[1] >= pr[1]) && (!nx || q[1] >= nx[1]);
+      const cy = Y(q[1]) + (top ? -11 : 11);
+      s += `<circle class="cNb" cx="${f(X(q[0]))}" cy="${f(cy)}" r="7"/><text class="cNt" x="${f(X(q[0]))}" y="${f(cy + 3.6)}">${q[2]}</text>`;
+    });
+    // 돌파
+    s += `<circle class="cB" cx="${f(X(sp.b[0]))}" cy="${f(Y(sp.b[1]))}" r="${big ? 5 : 3}"/>`;
+    // 결과 표시 (실제 예시)
+    if (sp.res && big) {
+      const ok = sp.res === "ok", ei = sp.end, ey = ok ? Y(sp.T) : Y(sp.c[ei][3]);
+      s += ok ? `<circle class="cOk" cx="${f(X(ei))}" cy="${f(ey)}" r="5"/>` : `<path class="cX" d="M${f(X(ei) - 4)},${f(ey - 4)}L${f(X(ei) + 4)},${f(ey + 4)}M${f(X(ei) + 4)},${f(ey - 4)}L${f(X(ei) - 4)},${f(ey + 4)}"/>`;
+    }
+    // 오른쪽 가격표
+    if (big) {
+      const tag = (v, cls, txt) => `<rect class="${cls}" x="${xe + 1}" y="${f(Y(v) - 8)}" width="${R - 2}" height="16" rx="2"/><text class="cTg" x="${xe + 5}" y="${f(Y(v) + 3.8)}">${txt}</text>`;
+      s += tag(sp.T, "cTgT", sp.axis ? money(sp.T) : "목표");
+      s += tag(sp.F, "cTgF", sp.axis ? money(sp.F) : "실패선");
+      if (sp.T2 != null) s += tag(sp.T2, "cTgT2", "반대 목표");
+      s += `<text class="cLg" x="8" y="15">${sp.axis ? `${sp.coin}USDT · ${TFN[sp.tf]}` : "교과서 모양"}</text>`;
+    }
+    return `<svg viewBox="0 0 ${W} ${H}" class="proSvg${big ? " big" : ""}">${s}</svg>`;
   }
 
   // ---------- 캔들 패턴 (1~3개 캔들) ----------
@@ -220,25 +318,78 @@ const Patterns = (() => {
   }
 
   // ---------- 화면 ----------
+  // 실제 예시 · 통계 (js/patdata.json, 과거 캔들에서 미리 계산해 둔 것)
+  let DATA = null;
+  const load = () => DATA ? Promise.resolve(DATA) : fetch("js/patdata.json").then((r) => r.json()).then((d) => (DATA = d)).catch(() => null);
   const badge = (p) => `<span class="patS ${SIG[p.s][1]}">${SIG[p.s][0]}</span>`;
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   // 목록: 반전형 → 지속형 → 방향 모름
   function list() {
-    return ["반전형", "지속형", "방향 모름"].map((ty) => `<div class="patGh">${ty} <small>${CHART.filter((p) => p.ty === ty).length}</small></div><div class="patGrid">${CHART.filter((p) => p.ty === ty).map((p) =>
-      `<button class="patItem" data-pat="${p.id}">${chartSvg(p, false)}<span class="patIn"><b>${p.n}</b>${badge(p)}</span></button>`).join("")}</div>`).join("")
-      + `<details class="patCommon"><summary>트레이딩뷰가 패턴을 찾는 공통 규칙</summary><ul>${COMMON.map((t) => `<li>${t}</li>`).join("")}</ul></details>`;
+    return ["반전형", "지속형", "방향 모름"].map((ty) => `<div class="patGh">${ty} <small>${CHART.filter((p) => p.ty === ty).length}</small></div><div class="patGrid">${CHART.filter((p) => p.ty === ty).map((p) => {
+      const st = DATA && DATA.p[p.id] && DATA.p[p.id].st;
+      return `<button class="patItem" data-pat="${p.id}">${proSvg(bookSpec(p), false)}<span class="patIn"><b>${p.n}</b>${badge(p)}</span>${st ? `<span class="patRt"><b>${pct(st.ok, st.n)}%</b> 목표 도달 · ${st.n}회</span>` : ""}</button>`;
+    }).join("")}</div>`).join("")
+      + `<details class="patCommon"><summary>트레이딩뷰가 패턴을 찾는 공통 규칙</summary><ul>${COMMON.map((t) => `<li>${t}</li>`).join("")}</ul></details>`
+      + (DATA ? `<p class="mut sm patSrc">도달률: ${DATA.src}에서 이 앱이 같은 규칙으로 직접 찾은 결과</p>` : "");
   }
+  function statBox(p) {
+    const d = DATA && DATA.p[p.id];
+    if (!d) return `<div class="patSec mut">통계를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</div>`;
+    const st = d.st, r = pct(st.ok, st.n), tfs = [["1d", "일봉"], ["4h", "4시간"], ["1h", "1시간"]];
+    return `<div class="patStat">
+      <div class="psT">📊 과거 BTC·ETH에서 찾아보니</div>
+      <div class="psRow"><div class="psBig ${r >= 50 ? "up" : "dn"}">${r}<small>%</small></div><div class="psLb">목표 도달<br><span class="mut">${st.n}번 중 ${st.ok}번</span></div></div>
+      <div class="psBar"><i style="width:${r}%"></i></div>
+      <div class="psBarL"><span>목표 도달 ${st.ok}</span><span>실패 ${st.n - st.ok}</span></div>
+      <div class="psGrid">
+        <div><b>${st.tgt}%</b><span>목표 크기<br>(중앙값)</span></div>
+        <div><b>${st.bars ?? "-"}봉</b><span>도달까지 걸린<br>캔들 수 (중앙값)</span></div>
+      </div>
+      <table class="psTf"><tr><th></th>${tfs.map(([, n]) => `<th>${n}</th>`).join("")}</tr>
+        <tr><td>찾은 수</td>${tfs.map(([k]) => `<td>${st.tf[k][0]}</td>`).join("")}</tr>
+        <tr><td>도달률</td>${tfs.map(([k]) => `<td>${st.tf[k][0] ? pct(st.tf[k][1], st.tf[k][0]) + "%" : "-"}</td>`).join("")}</tr></table>
+      ${st.n < 40 ? `<p class="psWarn">⚠️ 찾은 수가 적어서 숫자가 흔들릴 수 있어요.</p>` : ""}
+      <p class="psNote">${DATA.src} 캔들에서 이 앱이 트레이딩뷰 규칙대로 직접 찾았어요. 도달 = 실패선보다 목표에 먼저 닿음. 판정이 안 난 것은 뺐어요. 수수료는 계산하지 않았고, 앞으로도 같다는 보장은 없어요.</p>
+    </div>`;
+  }
+  function exBox(p) {
+    const ex = DATA && DATA.p[p.id] && DATA.p[p.id].ex;
+    if (!ex || (!ex.ok && !ex.fail)) return "";
+    const one = (e, k, on) => {
+      if (!e) return "";
+      const sp = realSpec(e), bp = e.c[e.b[0]][3], mv = (e.T - bp) / bp * 100, ok = e.res === "ok";
+      const dirTxt = e.dir === "down" ? "아래로" : "위로";
+      return `<div class="patEx" data-exv="${k}"${on ? "" : " hidden"}>${proSvg(sp, true)}
+        <div class="patExC"><b>${e.coin}USDT ${TFN[e.tf]}</b> · ${dstr(sp, e.b[0], true)} ${dirTxt} 돌파 (종가 ${money(bp)})<br>
+        ${ok ? `→ ${dstr(sp, e.end, true)} 목표 ${money(e.T)} 도달 <b class="up">(${mv > 0 ? "+" : ""}${mv.toFixed(1)}%)</b>` : `→ ${dstr(sp, e.end, true)} 종가가 실패선 ${money(e.F)}을 넘어서 <b class="dn">실패</b>`}</div></div>`;
+    };
+    const first = ex.ok ? "ok" : "fail";
+    return `<div class="patSt2">🔎 실제 차트 예시</div>
+      <div class="patExSeg">${ex.ok ? `<button data-ex="ok" class="${first === "ok" ? "on" : ""}">✓ 성공 예시</button>` : ""}${ex.fail ? `<button data-ex="fail" class="${first === "fail" ? "on" : ""}">✕ 실패 예시</button>` : ""}</div>
+      ${one(ex.ok, "ok", first === "ok")}${one(ex.fail, "fail", first === "fail")}`;
+  }
+  const LEGEND = `<div class="patLg"><span><i class="lgZ"></i>패턴</span><span><i class="lgL"></i>넥라인·추세선</span><span><i class="lgB"></i>돌파</span><span><i class="lgT"></i>목표</span><span><i class="lgH"></i>높이 재는 곳</span><span><i class="lgF"></i>실패선</span></div>`;
   function detail(id) {
     const i = CHART.findIndex((p) => p.id === id), p = CHART[i], pr = CHART[i - 1], nx = CHART[i + 1];
     const sec = (ic, t, body) => `<div class="patSec"><div class="patSt">${ic} ${t}</div><div>${body}</div></div>`;
     return `<button class="ghost sm patBack" data-back="1">‹ 목록</button>
       <div class="patHd"><h3>${p.n}</h3><span class="mut sm">${p.en}</span></div>
       <div class="patTags"><span class="patS mid">${p.ty}</span>${p.s === "mid" ? "" : badge(p)}</div>
-      ${chartSvg(p, true)}
-      <div class="patLg"><span><i class="lgB"></i>돌파</span><span><i class="lgT"></i>목표</span><span><i class="lgH"></i>높이 재는 곳</span><span><i class="lgF"></i>실패선</span></div>
+      ${proSvg(bookSpec(p), true)}
+      ${LEGEND}
       ${sec("📐", "모양", p.m)}${sec("✅", "완성 (돌파)", p.c)}${sec("🎯", "목표가", p.tg)}${sec("❌", "실패", p.x)}
+      ${statBox(p)}
+      ${exBox(p)}
       ${sec("⚙️", "트레이딩뷰 설정", `<ul>${p.set.map((t) => `<li>${t}</li>`).join("")}</ul>`)}
       <div class="patNav">${pr ? `<button class="ghost" data-pat="${pr.id}">‹ ${pr.n}</button>` : "<span></span>"}${nx ? `<button class="ghost" data-pat="${nx.id}">${nx.n} ›</button>` : "<span></span>"}</div>`;
   }
+  // 성공/실패 예시 전환
+  function bind(root) {
+    root.querySelectorAll("[data-ex]").forEach((b) => b.onclick = () => {
+      root.querySelectorAll("[data-ex]").forEach((x) => x.classList.toggle("on", x === b));
+      root.querySelectorAll("[data-exv]").forEach((x) => x.hidden = x.dataset.exv !== b.dataset.ex);
+    });
+  }
   const candles = () => `<div class="patList">${CANDLE.map((p) => `<div class="patCard">${candleSvg(p)}<div class="patTx"><div class="patN"><b>${p.n}</b>${badge(p)}</div><p>${p.d}</p><p class="patK">👀 ${p.k}</p></div></div>`).join("")}</div>`;
-  return { list, detail, candles };
+  return { list, detail, candles, bind, load };
 })();

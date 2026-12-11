@@ -344,9 +344,12 @@
       $("patSeg").style.display = id ? "none" : "";
       body.querySelectorAll("[data-pat]").forEach((b) => b.onclick = () => { draw(b.dataset.pat); $("sheet").scrollTop = 0; });
       body.querySelectorAll("[data-back]").forEach((b) => b.onclick = () => { draw(); $("sheet").scrollTop = 0; });
+      Patterns.bind(body); cur = id;
     };
     seg($("patSeg"), [["차트 패턴 16", "chart"], ["캔들 패턴", "candle"]], patKind, (v) => { patKind = v; Store.pref.set("patKind2", v); draw(); $("sheet").scrollTop = 0; });
+    let cur;
     draw();
+    Patterns.load().then(() => { if ($("patBody") === body) draw(cur); });
   }
   $("patBtn").onclick = openPatterns;
   $("shotBtn").onclick = async () => {
