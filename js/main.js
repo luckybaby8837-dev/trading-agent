@@ -1218,10 +1218,64 @@
   }
   // 진동 + 폰 알림 (앱이 열려 있을 때, 알림은 허락했을 때만)
   function notifyMe(title, body, tag) {
+    alarmLog({ t: Date.now(), title, body, tag });
     try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch {}
     if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker)
       navigator.serviceWorker.ready.then((r) => r.showNotification(title, { body, icon: "icon-192.png", tag })).catch(() => {});
   }
+  // ---------- 알람 모음: 이 기기에서 울린 알람을 30일(최대 200개) 보관 (2026-12-16 사용자 요청) ----------
+  const alarmList = () => { const a = Store.pref.get("alarms", []); return Array.isArray(a) ? a : []; };
+  const alarmSave = (a) => Store.pref.set("alarms", a.filter((x) => x.t > Date.now() - 30 * 864e5).sort((x, y) => y.t - x.t).slice(0, 200));
+  function alarmLog(x) { alarmSave([x, ...alarmList()]); alarmBadge(); if ($("alBody")) alarmOpened(); }
+  function alarmBadge() {
+    const seen = +Store.pref.get("alarmSeen", 0), n = alarmList().filter((x) => x.t > seen).length;
+    $("alCnt").hidden = !n; $("alCnt").textContent = n > 99 ? "99+" : n;
+    $("alBtn").setAttribute("aria-label", n ? `알람 모음, 새 알람 ${n}개` : "알람 모음");
+  }
+  // 종류: [이름, 눌렀을 때 갈 화면, 그 화면에서 보여 줄 자리]
+  const alarmKind = (tag = "") => tag.startsWith("liq") ? ["청산", "vMarket", "lqBody"] : tag.startsWith("fr") ? ["펀딩비", "vMarket", "ttBody"] : ["공포·탐욕", "vMarket", "hFng"];
+  function alarmOpened() {
+    const seen = +Store.pref.get("alarmSeen", 0), L = alarmList(), yd = new Date(Date.now() - 864e5).toDateString(), td = new Date().toDateString();
+    let day = "", h = "";
+    for (const x of L) {
+      const d = new Date(x.t), ds = d.toDateString();
+      if (ds !== day) { day = ds; h += `<div class="alDay">${ds === td ? "오늘" : ds === yd ? "어제" : `${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]})`}</div>`; }
+      h += `<button class="alRow${x.t > seen ? " new" : ""}" data-tag="${esc(x.tag)}"><time>${x.noTime ? "—" : d.toTimeString().slice(0, 5)}</time><span><b>${esc(x.title)}</b><small>${esc(x.body)}</small></span><em>${alarmKind(x.tag)[0]}</em></button>`;
+    }
+    $("alBody").innerHTML = h || `<div class="empty">아직 울린 알람이 없어요</div>`;
+    $("alBody").querySelectorAll(".alRow").forEach((b) => b.onclick = () => {
+      const [, v, id] = alarmKind(b.dataset.tag);
+      closeSheet(); showView(v);
+      setTimeout(() => { const el = $(id); if (el) (el.closest(".card") || el).scrollIntoView({ block: "center" }); }, 150);
+    });
+    Store.pref.set("alarmSeen", Date.now()); alarmBadge();
+  }
+  $("alBtn").onclick = () => {
+    sheet(`<div class="sh"><h2>알람 모음</h2><button class="ghost" id="shX">닫기</button></div><div id="alBody"></div>
+      <details class="nt"><summary>어떤 알람이 울리나요?</summary><p class="mut sm">
+        · 청산: 1시간에 BTC 1억 달러, ETH 5천만 달러를 넘을 때<br>
+        · 펀딩비: 거래소 3곳이 모두 과열일 때 (하루 한 번)<br>
+        · 공포·탐욕 지수: 5 이하일 때 (하루 한 번)<br><br>
+        앱이 열려 있을 때만 울려요. 30일 동안 보관하고, 폰과 PC는 따로 쌓여요.</p></details>`);
+    $("shX").onclick = closeSheet; alarmOpened();
+  };
+  // 모음이 생기기 전에 울린 알람: 남아 있는 '마지막으로 울린 때'만 한 번 옮겨 옴 (금액은 남아 있지 않음)
+  if (!Store.pref.get("alarmsInit", 0)) {
+    const old = [], nb = "알람 모음이 생기기 전 기록 · 자세한 숫자는 없어요";
+    const dayT = (s) => new Date(s + "T00:00:00").getTime();
+    for (const c of Market.COINS) {
+      for (const i of [0, 1]) for (const lv of [1, 2]) {
+        const t = +Store.pref.get(`liqAl_${c}_${i}_${lv}`, 0), nm = `${c} ${i ? "숏" : "롱"} ${lv > 1 ? "초대량" : "대량"} 청산`;
+        if (t) old.push({ t, title: nm, body: nb, tag: `liq_${c}_${i}` });
+        const hh = +Store.pref.get(`liqAlH_${c}_${i}_${lv}`, 0);
+        if (hh) old.push({ t: hh * 3600e3, title: nm, body: nb, tag: `liqH_${c}_${i}` });
+      }
+      for (const s of ["hot", "cold"]) { const d = Store.pref.get(`frAlarm_${c}_${s}`, ""); if (d) old.push({ t: dayT(d), noTime: 1, title: `${c} 펀딩비 ${s === "hot" ? "롱 과열" : "숏 과열"}`, body: nb, tag: `frAlarm_${c}_${s}` }); }
+    }
+    const fd = Store.pref.get("fngAlarm", ""); if (fd) old.push({ t: dayT(fd), noTime: 1, title: "공포·탐욕 지수 5 이하", body: nb, tag: "fng" });
+    alarmSave([...alarmList(), ...old]); Store.pref.set("alarmSeen", Date.now()); Store.pref.set("alarmsInit", 1);
+  }
+  alarmBadge();
   function renderRules() { const r = rulesText(), b = $("hRules"); b.hidden = !r; b.innerHTML = r ? `<div class="rulesT"><b>내 매매 규칙</b>${esc(r)}</div>` : ""; }
   let hT = 0;
   function homeSoon() { if (hT || !$("vHome").classList.contains("on") || document.hidden) return; hT = setTimeout(() => { hT = 0; renderHero(); renderTicks(); }, 1000); }
