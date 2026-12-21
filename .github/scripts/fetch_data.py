@@ -1,4 +1,4 @@
-# 앱이 브라우저에서 바로 못 받는 시장 자료를 받아 out/ 에 JSON 으로 저장 (GitHub Actions 가 1시간마다 실행)
+# 앱이 브라우저에서 바로 못 받는 시장 자료를 받아 out/ 에 JSON 으로 저장 (GitHub Actions 가 10분마다 실행)
 # - fng.json: 코인마켓캡 공포·탐욕 지수 (hist: 하루 1개 [시각, 값] — 2020~2023-06은 alternative.me, 그 뒤는 코인마켓캡. 차트 공포 구간 표시용)
 # - etf.json: 미국 현물 ETF 하루 순유입 (BTC, ETH)
 # - liq.json: 전체 거래소 1시간 청산 (BTC, ETH, 7일)
@@ -43,7 +43,9 @@ def okx(path, inst, pages=2):
             rows[int(ts)] = round(r / (1 + r) * 100, 2)  # 롱:숏 비율 → 롱 %
         end = str(min(int(x[0]) for x in data))
         time.sleep(0.5)
-    return [{"t": t, "v": rows[t]} for t in sorted(rows)][-180:]
+    # OKX 시각은 4시간 묶음의 시작인데 값은 그 묶음의 마지막 값 → 끝나는 시각으로 바꿈. 진행 중인 마지막 묶음은 지금 시각
+    ms = int(time.time()) * 1000
+    return [{"t": min(t + 4 * 3600 * 1000, ms), "v": rows[t]} for t in sorted(rows)][-180:]
 
 try:
     out = {"src": "okx", "at": now}

@@ -1,21 +1,38 @@
 # 10분마다 시장 자료(코인마켓캡 공포지수, OKX 상위 5% 롱숏)를 받아 data 브랜치에 덮어씀. 앱 코드(main)는 건드리지 않음
+# GitHub 예약은 10분마다로 적어도 실제로는 3~6시간에 한 번만 돎. 그래서 한 번 켜지면 5시간 40분 동안 스스로 10분마다 받음 (2026-12-21 사용자 요청)
+# 도는 중에 또 예약이 오면 줄을 서 있다가 이어서 돎 (concurrency)
 name: data
 on:
   schedule:
-    - cron: "*/10 * * * *" # GitHub 예약이 자주 밀려서(1시간 예약이 2시간마다 돎) 10분마다로 (2026-12-10 사용자 요청)
+    - cron: "*/10 * * * *"
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: data
+  cancel-in-progress: false
 jobs:
   data:
     runs-on: ubuntu-latest
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
-      - name: fetch
-        run: python3 .github/scripts/fetch_data.py
-      - name: save
+      - name: fetch and save every 10 minutes
+        env:
+          REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
         run: |
-          cd out
-          git init -q -b data && git add .
-          git -c user.name=data-bot -c user.email=data-bot@users.noreply.github.com commit -qm data
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" data
+          save() {
+            timeout 300 python3 .github/scripts/fetch_data.py || return 1
+            rm -rf out/.git
+            git -C out init -q -b data && git -C out add . &&
+            git -C out -c user.name=data-bot -c user.email=data-bot@users.noreply.github.com commit -qm data &&
+            timeout 60 git -C out push -qf "$REMOTE" data
+          }
+          END=$((SECONDS + 340 * 60)); good=0
+          while :; do
+            next=$((SECONDS + 600))
+            if save; then good=1; echo "$(date -u +%H:%M) ok"; else echo "$(date -u +%H:%M) fail"; fi
+            [ $next -ge $END ] && break
+            [ $next -gt $SECONDS ] && sleep $((next - SECONDS))
+          done
+          [ $good = 1 ]
