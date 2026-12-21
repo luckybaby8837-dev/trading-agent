@@ -14,7 +14,7 @@ const Upbit = (() => {
   let onStatus = () => {}, onData = () => {};
   const set = (o) => { status = Object.assign(status, o); onStatus(status, { local: LOCAL, server, configured }); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const USER_FIELDS = ["tf", "basis", "why", "mood", "moodText", "img", "imgRes", "lesson", "hit", "closeMood", "sl", "tp", "notes"];
+  const USER_FIELDS = ["tf", "basis", "why", "mood", "moodText", "img", "imgRes", "lesson", "hit", "closeMood", "sl", "tp", "notes", "trend", "ses", "feel", "phase", "conf", "chk", "imgEdit", "imgResEdit"];
 
   const ERR = {
     no_authorization_ip: "등록한 IP가 아니에요. PC 인터넷 주소가 바뀌었을 수 있어요 (업비트 Open API 관리에서 IP를 다시 넣어 주세요)",
@@ -50,8 +50,11 @@ const Upbit = (() => {
     const out = [], now = Date.now(), from = now - DAYS * 864e5;
     for (let end = now; end > from; end -= WIN) {
       const start = Math.max(from, end - WIN);
-      const list = await api("orders/closed", { state: "done", start_time: new Date(start).toISOString(), end_time: new Date(end).toISOString(), limit: 1000, order_by: "asc" });
-      out.push(...list.filter((o) => String(o.market).startsWith("KRW-")));
+      // cancel: 일부만 체결되고 취소된 주문도 체결된 만큼은 매매임 (2026-12-21)
+      for (const state of ["done", "cancel"]) {
+        const list = await api("orders/closed", { state, start_time: new Date(start).toISOString(), end_time: new Date(end).toISOString(), limit: 1000, order_by: "asc" });
+        out.push(...list.filter((o) => String(o.market).startsWith("KRW-") && +o.executed_volume > 0));
+      }
     }
     const m = new Map(out.map((o) => [o.uuid, o]));
     return [...m.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -60,7 +63,7 @@ const Upbit = (() => {
     const v = +o.executed_volume;
     if (+o.executed_funds) return +o.executed_funds;
     if (o.ord_type === "limit") return +o.price * v;
-    if (o.ord_type === "price") return +o.price;
+    if (o.ord_type === "price" && o.state !== "cancel") return +o.price;
     try { const d = await api("order", { uuid: o.uuid }); return (d.trades || []).reduce((s, t) => s + +t.funds, 0); } catch { return null; }
   }
   async function cashList(kind) {
@@ -80,7 +83,7 @@ const Upbit = (() => {
     try {
       const accounts = await api("accounts");
       const orders = await doneOrders();
-      const all = await Store.all("trades"), byId = new Map(all.map((t) => [t.id, t]));
+      const all = await Store.all("trades"), byId = new Map(all.map((t) => [t.id, t])), dead = await Store.buried();
       const acc = {}; let krw = 0;
       for (const a of accounts) {
         if (a.currency === "KRW") { krw = +a.balance + +a.locked; continue; }
@@ -94,14 +97,15 @@ const Upbit = (() => {
         // 진입 시각 찾기용 체결 목록 (아래 진행 중 기록에서 지금 수량부터 거꾸로 셈)
         (hold[coin] = hold[coin] || []).push({ bid: o.side === "bid", vol, px: o.ord_type === "limit" ? +o.price : +o.executed_funds ? +o.executed_funds / vol : 0, at: o.created_at });
         const funds = await fundsOf(o); if (funds == null) continue;
-        const p = (pos[coin] = pos[coin] || { qty: 0, cost: 0 });
-        if (o.side === "bid") { p.qty += vol; p.cost += funds + fee; continue; }
+        const p = (pos[coin] = pos[coin] || { qty: 0, cost: 0, at: null });
+        if (o.side === "bid") { if (p.qty * funds / vol < 5000) p.at = o.created_at; // 빈손(5천 원 미만)에서 처음 산 때 = 진입
+          p.qty += vol; p.cost += funds + fee; continue; }
         let avg, approx = false;
         if (p.qty >= vol * 0.999 && p.qty > 0) avg = p.cost / p.qty;
         else { avg = (acc[coin] && acc[coin].avg) || (p.qty > 0 ? p.cost / p.qty : 0); approx = true; }
         const used = Math.min(p.qty, vol);
         p.cost -= p.qty > 0 ? (p.cost / p.qty) * used : 0; p.qty -= used;
-        if (!avg) continue;
+        if (!avg || dead.has("ub_" + o.uuid)) continue;
         if (kst(o.created_at)[0] < FROM) continue;
         const [d, tm] = kst(o.created_at), id = "ub_" + o.uuid, old = byId.get(id), posRec = byId.get("ubpos_" + coin);
         const rec = { id, src: "upbit", venue: "upbit", coin, side: "buy", status: "closed", en: Math.round(avg * 100) / 100, exit: Math.round(funds / vol * 100) / 100, qty: vol,
@@ -110,6 +114,8 @@ const Upbit = (() => {
           Object.assign(rec, { date: d, time: tm, basis: [], mood: [], why: "", hit: "" });
           if (posRec) { for (const f of USER_FIELDS) if (posRec[f] != null && posRec[f] !== "") rec[f] = posRec[f]; rec.date = posRec.date; rec.time = posRec.time; }
         }
+        // 진입 시각: 체결 내역에서 찾은 첫 매수 (예전엔 청산 시각이 그대로 들어갔음, 2026-12-21)
+        if (p.at && !approx) { const [sd, stm] = kst(p.at); rec.date = sd; rec.time = stm; }
         if (await save("trades", rec, old)) n++;
       }
       // 지금 보유 코인 → 진행 중
@@ -137,6 +143,7 @@ const Upbit = (() => {
       const cash = new Map((await Store.all("cash")).map((c) => [c.id, c]));
       // 업비트 안에서 들어온 작은 원화(이자)는 달마다 한 줄로 묶음
       const ints = {}, intIds = new Set(), putCash = async (rec) => {
+        if (dead.has(rec.id)) return;
         const old = cash.get(rec.id);
         if (!old) { await Store.put("cash", rec); n++; } else if (!same(Object.assign({}, old, rec), old)) { await Store.put("cash", Object.assign(old, rec)); n++; }
       };

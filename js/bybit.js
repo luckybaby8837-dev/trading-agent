@@ -5,7 +5,7 @@
 const Bybit = (() => {
   const API = "https://api.bybit.com", WS = "wss://stream.bybit.com/v5/private";
   const KEYS = "bybitKeys", LAST = "bybitLast";
-  const USER_FIELDS = ["tf", "basis", "why", "mood", "moodText", "img", "imgRes", "lesson", "hit", "closeMood", "sl", "tp", "notes", "trend", "ses", "feel"];
+  const USER_FIELDS = ["tf", "basis", "why", "mood", "moodText", "img", "imgRes", "lesson", "hit", "closeMood", "sl", "tp", "notes", "trend", "ses", "feel", "phase", "conf", "chk", "imgEdit", "imgResEdit"];
   let keys = Store.pref.get(KEYS, null), offset = 0, ws = null, pingT = 0, retry = 0, busy = false, wsOn = false;
   let onStatus = () => {}, onData = () => {};
   let status = { msg: "", err: "", at: 0 };
@@ -115,6 +115,83 @@ const Bybit = (() => {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   async function save(rec, old) { if (old && same(Object.assign({}, old, rec), old)) return false; await Store.put("trades", Object.assign(old || {}, rec)); return true; }
 
+  // 체결 내역을 지금부터 거꾸로 읽어서 ① 종료 기록의 실제 진입 시각 ② 펀딩비를 채움 (2026-12-21 사용자 요청)
+  // - 종료 손익(closedPnl)에는 수수료만 들어 있고 펀딩비는 없음 (바이비트 설명서 예시로 확인). fund = 받은 돈 +, 낸 돈 −
+  // - 나눠서 청산하면 펀딩비는 그때 남아 있던 수량 비율로 나눔
+  const HIST = 400 * 864e5, EPS = 1e-7;
+  // execs: 새것 → 옛것 순, size: 지금 수량 {long, short}. 돌려줌: { segs: [{side, start, end}], orders: 주문id → {t, side, seg}, funds }
+  function walkBack(execs, size) {
+    const segs = [], orders = new Map(), funds = [], cur = { long: null, short: null }, s = { long: size.long || 0, short: size.short || 0 };
+    for (const side of ["long", "short"]) if (s[side] > EPS) segs.push((cur[side] = { side, start: 0, end: Infinity }));
+    for (const x of execs) {
+      const t = +x.execTime, q = +x.execQty, buy = x.side === "Buy";
+      if (x.execType === "Funding") { funds.push({ t, q, side: buy ? "long" : "short", v: -(+x.execFee || 0) }); continue; }
+      const up = buy ? "long" : "short", down = buy ? "short" : "long"; // Buy: 롱을 늘리거나 숏을 닫음
+      const before = s.long - s.short - (buy ? q : -q); // closedSize가 비어 오면 순수량으로 셈 (한 방향 모드)
+      const closed = Math.min(q, x.closedSize !== "" && x.closedSize != null ? +x.closedSize : Math.max(0, buy ? -before : before));
+      const opened = q - closed;
+      if (opened > EPS && cur[up]) { s[up] -= opened; if (s[up] <= EPS) { s[up] = 0; cur[up].start = t; cur[up] = null; } }
+      if (closed > EPS) {
+        if (!cur[down]) segs.push((cur[down] = { side: down, start: 0, end: t }));
+        s[down] += closed;
+        if (!orders.has(x.orderId)) orders.set(x.orderId, { t, side: down, seg: cur[down] });
+      }
+    }
+    return { segs, orders, funds, flat: !cur.long && !cur.short };
+  }
+  let enriching = false, fundAt = 0;
+  async function enrich(pos) {
+    if (enriching || !keys) return;
+    enriching = true;
+    try {
+      const now = Date.now() + offset, all = (await Store.all("trades")).filter((t) => t.src === "bybit");
+      const symOf = (t) => t.sym || t.coin + "USDT", tsOf = (d, m) => new Date(d + "T" + (m || "00:00") + ":00").getTime();
+      const need = all.filter((t) => t.status === "closed" && !t.xv && t.closeDate && now - tsOf(t.closeDate, t.closeTime) < HIST - 60 * 864e5);
+      const openDue = now - fundAt > 3600e3 ? all.filter((t) => t.status === "open") : [];
+      let changed = false;
+      for (const sym of new Set([...need, ...openDue].map(symOf))) {
+        const mine = all.filter((t) => symOf(t) === sym), nd = need.filter((t) => symOf(t) === sym);
+        const until = Math.min(...nd.map((t) => tsOf(t.closeDate, t.closeTime)), now) - 60e3;
+        const size = { long: 0, short: 0 };
+        for (const p of pos) if (p.symbol === sym) size[p.side === "Buy" ? "long" : "short"] += +p.size;
+        const execs = []; let w = null;
+        for (let end = now; end > now - HIST; end -= 7 * 864e5) {
+          const start = end - 7 * 864e5 + 1; let cursor = "";
+          do {
+            const q = { category: "linear", symbol: sym, startTime: String(Math.round(start)), endTime: String(Math.round(end)), limit: "100" };
+            if (cursor) q.cursor = cursor;
+            const r = await get("/v5/execution/list", q);
+            execs.push(...(r.list || [])); cursor = r.nextPageCursor || "";
+            await sleep(80);
+          } while (cursor);
+          execs.sort((a, b) => +b.execTime - +a.execTime);
+          w = walkBack(execs, size);
+          if (start <= until && w.flat) break; // 필요한 매매가 다 들어 있고, 그 앞은 빈손
+        }
+        const put = async (id, o) => { const t = await Store.get("trades", id); if (t && !same(Object.assign({}, t, o), t)) { await Store.put("trades", Object.assign(t, o)); changed = true; } };
+        const share = (seg, tEnd, qty) => w.funds.filter((f) => f.side === seg.side && f.t > seg.start && f.t <= Math.min(seg.end, tEnd) && f.q > 0).reduce((a, f) => a + f.v * Math.min(1, qty / f.q), 0);
+        const r4 = (v) => Math.round(v * 1e4) / 1e4 || 0;
+        for (const t of nd) {
+          const o = w.orders.get(t.id.slice(3)), rec = { xv: 1 };
+          if (o && o.side === t.side && o.seg.start) {
+            [rec.date, rec.time] = dt(o.seg.start);
+            const f = share(o.seg, o.t, t.qty), base = (t.side === "short" ? -1 : 1) * (t.exit - t.en) * t.qty - (t.fee || 0), gap = t.pnl - base;
+            // 혹시 바이비트가 종료 손익에 펀딩비를 이미 넣어 준 기록이면 또 더하지 않음
+            const inside = Math.abs(f) > 0.01 && Math.abs(gap - f) < Math.abs(f) * 0.2;
+            rec.fund = inside ? 0 : r4(f);
+          }
+          await put(t.id, rec);
+        }
+        for (const t of mine.filter((x) => x.status === "open")) {
+          const seg = w.segs.find((g) => g.side === t.side && g.end === Infinity);
+          if (seg) await put(t.id, { fund: r4(share(seg, Infinity, t.qty)) });
+        }
+      }
+      if (openDue.length) fundAt = now;
+      if (changed) onData();
+    } finally { enriching = false; }
+  }
+
   // 바이비트 내용 → 매매 기록
   async function refresh(since, progress) {
     if (!keys || busy) return 0;
@@ -122,15 +199,16 @@ const Bybit = (() => {
     try {
       if (!offset) await syncClock();
       const [closed, pos] = [await closedSince(since, progress), await positions()];
-      const all = await Store.all("trades"), byId = new Map(all.map((t) => [t.id, t]));
+      const all = await Store.all("trades"), byId = new Map(all.map((t) => [t.id, t])), dead = await Store.buried();
       let n = 0;
       const uniq = [...new Map(closed.map((c) => [c.orderId, c])).values()].sort((a, b) => +a.updatedTime - +b.updatedTime);
       for (const c of uniq) {
         const side = c.side === "Sell" ? "long" : "short", id = "bb_" + c.orderId;
+        if (dead.has(id)) continue;
         const old = byId.get(id), posRec = byId.get(`bbpos_${c.symbol}_${side}`);
         const [cd, ct] = dt(c.updatedTime || c.createdTime);
         const rec = {
-          id, src: "bybit", venue: "bybit", coin: coinOf(c.symbol), side, status: "closed",
+          id, src: "bybit", venue: "bybit", coin: coinOf(c.symbol), sym: c.symbol, side, status: "closed",
           en: +c.avgEntryPrice, exit: +c.avgExitPrice, qty: +c.closedSize || +c.qty, pnl: +c.closedPnl,
           fee: (+c.openFee || 0) + (+c.closeFee || 0), lev: +c.leverage || 0, closeDate: cd, closeTime: ct,
         };
@@ -145,7 +223,7 @@ const Bybit = (() => {
         const side = p.side === "Buy" ? "long" : "short", id = `bbpos_${p.symbol}_${side}`;
         live.add(id);
         const old = byId.get(id);
-        const rec = { id, src: "bybit", venue: "bybit", coin: coinOf(p.symbol), side, status: "open", en: +p.avgPrice, qty: +p.size, lev: +p.leverage || 0 };
+        const rec = { id, src: "bybit", venue: "bybit", coin: coinOf(p.symbol), sym: p.symbol, side, status: "open", en: +p.avgPrice, qty: +p.size, lev: +p.leverage || 0 };
         if (+p.stopLoss) rec.sl = +p.stopLoss;
         if (+p.takeProfit) rec.tp = +p.takeProfit;
         if (+p.liqPrice) rec.liq = +p.liqPrice;
@@ -165,6 +243,7 @@ const Bybit = (() => {
       const eqChanged = await wallet();
       set({ msg: "", err: "", at: Date.now() });
       if (n || eqChanged) onData();
+      enrich(pos).catch(() => {}); // 진입 시각·펀딩비는 뒤에서 천천히
       return n;
     } catch (e) { set({ err: e.message }); throw e; }
     finally { busy = false; }

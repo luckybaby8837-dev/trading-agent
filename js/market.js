@@ -45,16 +45,19 @@ const Market = (() => {
   }
 
   // 바이비트 실시간 (캔들 + 시세)
-  let ws = null, wsSubs = new Set(), handlers = { kline: [], ticker: [] }, ping = null, retry = 0;
+  let ws = null, wsSubs = new Set(), handlers = { kline: [], ticker: [], reopen: [] }, ping = null, retry = 0, opened = false, lastMsg = 0;
   function connect() {
     ws = new WebSocket("wss://stream.bybit.com/v5/public/linear");
     ws.onopen = () => {
-      retry = 0;
+      retry = 0; lastMsg = Date.now();
+      if (opened) handlers.reopen.forEach((f) => f()); // 끊겼다 다시 이어짐 → 그사이 캔들을 채우게 알림
+      opened = true;
       if (wsSubs.size) ws.send(JSON.stringify({ op: "subscribe", args: [...wsSubs] }));
       clearInterval(ping);
       ping = setInterval(() => ws.readyState === 1 && ws.send('{"op":"ping"}'), 20000);
     };
     ws.onmessage = (ev) => {
+      lastMsg = Date.now();
       const m = JSON.parse(ev.data);
       if (!m.topic) return;
       if (m.topic.startsWith("kline.")) {
@@ -67,6 +70,12 @@ const Market = (() => {
       }
     };
     ws.onclose = () => { clearInterval(ping); setTimeout(connect, Math.min(15000, 1000 * 2 ** retry++)); };
+  }
+  // 폰이 잠들었다 깨면 연결이 살아 있는 척만 할 때가 있음 → 30초 넘게 조용하면 새로 이음
+  function wake() {
+    if (!ws || ws.readyState !== 1 || Date.now() - lastMsg < 30e3) return;
+    ws.onclose = ws.onmessage = null; try { ws.close(); } catch {}
+    connect();
   }
   function sub(topics) {
     const add = topics.filter((t) => !wsSubs.has(t));
@@ -117,5 +126,5 @@ const Market = (() => {
     } catch {}
     return null;
   }
-  return { TF, COINS, CHART, klines, sub, unsub, on, upbit, usdkrw, longShort };
+  return { TF, COINS, CHART, klines, sub, unsub, on, wake, upbit, usdkrw, longShort };
 })();

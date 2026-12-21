@@ -266,7 +266,10 @@ const Chart = (() => {
     if (c !== coin || iv !== Market.TF[tf].iv || !bars.length) return;
     const last = bars[bars.length - 1];
     if (k.t === last.t) bars[bars.length - 1] = k;
-    else if (k.t > last.t) bars.push(k);
+    else if (k.t > last.t) {
+      if (k.t - last.t > Market.TF[tf].ms) { if (onGap) onGap(); return; } // 사이 캔들이 빠짐 → 먼저 채움
+      bars.push(k);
+    }
     else return;
     S.candle.update({ time: lt(k.t), open: k.o, high: k.h, low: k.l, close: k.c });
     if (Math.abs(k.c - bandP) / k.c > 0.0003) { bandP = k.c; updateBand(); }
@@ -277,6 +280,18 @@ const Chart = (() => {
       recalc(false);
       if (r) chart.timeScale().setVisibleLogicalRange(r);
     }
+  }
+
+  // 빠진 캔들 채우기: 새로 받은 최근 캔들을 끼워 넣음 (보던 자리는 그대로)
+  let onGap = null;
+  function merge(c, t, list) {
+    if (c !== coin || t !== tf || !bars.length || !list.length) return;
+    const m = new Map(bars.map((b) => [b.t, b])), n0 = bars.length, r = chart.timeScale().getVisibleLogicalRange();
+    for (const b of list) if (b.t >= bars[0].t) m.set(b.t, b);
+    bars = [...m.values()].sort((a, b) => a.t - b.t);
+    recalc(true);
+    const add = bars.length - n0;
+    if (r) { const d = r.to >= n0 - 1 ? add : 0; chart.timeScale().setVisibleLogicalRange({ from: r.from + d, to: r.to + d }); }
   }
 
   // ---------- 좌표 변환 ----------
@@ -678,7 +693,7 @@ const Chart = (() => {
     return c;
   }
   return {
-    init, setData, live, setDrawings, setPositions, setTool, setShow, setLog, retheme, snapshot, valueNow, fmtP,
+    init, setData, live, merge, onGap(f) { onGap = f; }, setDrawings, setPositions, setTool, setShow, setLog, retheme, snapshot, valueNow, fmtP,
     get bars() { return bars; }, get ind() { return ind; }, get show() { return show; }, get log() { return log; },
     get magnet() { return magnet; }, set magnet(v) { magnet = v; },
   };

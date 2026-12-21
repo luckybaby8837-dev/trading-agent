@@ -109,7 +109,7 @@ const Sync = (() => {
             const c = cloud.get(o.id);
             if (!c || (o.u || 0) > (c.u || 0)) await upload(store, o);
           }
-          if (++first === Store.STORES.length) setState({ msg: "동기화됨 · " + new Date().toTimeString().slice(0, 5) });
+          if (++first === Store.STORES.length) setState({ synced: true, msg: "동기화됨 · " + new Date().toTimeString().slice(0, 5) });
         }
       }, (e) => setState({ err: "동기화 연결 오류: " + (e.code || e.message) }));
       unsubs.push(un);
@@ -134,8 +134,8 @@ const Sync = (() => {
     auth.getRedirectResult().catch((e) => setState({ err: "로그인 실패: " + (e.code || e.message) }));
     auth.onAuthStateChanged(async (u) => {
       user = u;
-      if (!u) { stopWatch(); setState({ on: false, msg: "로그인하면 폰·PC 기록이 자동으로 맞춰져요", err: "" }); return; }
-      setState({ on: true, msg: "맞추는 중…", err: "" });
+      if (!u) { stopWatch(); setState({ on: false, synced: false, msg: "로그인하면 폰·PC 기록이 자동으로 맞춰져요", err: "" }); return; }
+      setState({ on: true, synced: false, msg: "맞추는 중…", err: "" });
       for (const p of pend.get()) await tomb(p.store, p.id, p.u);
       pend.clear();
       watch();

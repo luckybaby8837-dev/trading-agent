@@ -248,6 +248,19 @@
     Market.unsub(curTopics.filter((t) => !topics.includes(t)));
     Market.sub(topics); curTopics = topics;
   }
+  // 폰이 잠들었거나 인터넷이 끊긴 동안 빠진 캔들 채우기 (2026-12-21)
+  let cuBusy = false, cuAt = 0;
+  async function catchUp() {
+    const b = Chart.bars, coin = st.coin, tf = st.tf;
+    if (cuBusy || !b.length || Date.now() - cuAt < 3000) return;
+    cuBusy = true; cuAt = Date.now();
+    try {
+      const need = Math.ceil((Date.now() - b[b.length - 1].t) / Market.TF[tf].ms) + 2;
+      if (need > 900) await loadChart(); else Chart.merge(coin, tf, await Market.klines(coin, tf, need));
+    } catch {} finally { cuBusy = false; }
+  }
+  Chart.onGap(catchUp); Market.on("reopen", catchUp);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { Market.wake(); catchUp(); } });
   Market.sub(Market.CHART.map((c) => `tickers.${c}USDT`));
 
   // 지표 메뉴
@@ -423,7 +436,40 @@
 
   let trFilter = "all";
   seg($("trFilter"), [["전체", "all"], ["진행 중", "open"], ["종료", "closed"]], trFilter, (v) => { trFilter = v; calSel = null; renderTrades(); });
+  // 설정(내 규칙 · 거부 기준 · 매매 시간 · 출금 목표 · 중요 일정)을 폰·PC가 같이 쓰게: 하나씩 기록(legacy/set_이름)으로 두면 동기화·백업에 같이 들어감 (2026-12-21 사용자 요청)
+  const CFG_KEYS = ["rules", "risk", "hours", "wdTarget", "wdPct", "events"], cfgT = {};
+  const cfgEmpty = (v) => v == null || v === "" || (typeof v === "object" && !Object.keys(v).length);
+  const cfgSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function cfgSet(k, v) {
+    Store.pref.set(k, v); Store.pref.set("cfgOk_" + k, 1);
+    clearTimeout(cfgT[k]); cfgT[k] = setTimeout(() => { cfgT[k] = 0; Store.put("legacy", { id: "set_" + k, v }); }, 700);
+  }
+  // 처음 만날 때 두 기기에 다 적혀 있으면: 일정·규칙은 합치고, 숫자는 먼저 올라온 쪽을 씀
+  function cfgMerge(k, mine, got) {
+    if (cfgEmpty(mine)) return got;
+    if (k === "events") return [...new Map([...(got || []), ...mine].map((e) => [`${e.d}|${e.t}|${e.name}`, e])).values()];
+    if (k === "rules") { const g = String(got || ""), has = new Set(g.split("\n").map((x) => x.trim())); return [g, ...String(mine).split("\n").filter((x) => x.trim() && !has.has(x.trim()))].filter(Boolean).join("\n"); }
+    return got;
+  }
+  async function cfgLoad() {
+    for (const k of CFG_KEYS) {
+      if (cfgT[k]) continue; // 지금 고치는 중
+      const rec = await Store.get("legacy", "set_" + k); if (!rec) continue;
+      const mine = Store.pref.get(k, null);
+      if (!Store.pref.get("cfgOk_" + k, 0)) {
+        const v = cfgMerge(k, mine, rec.v);
+        if (!cfgSame(v, rec.v)) { cfgSet(k, v); continue; }
+        Store.pref.set("cfgOk_" + k, 1);
+      }
+      if (!cfgSame(mine, rec.v)) Store.pref.set(k, rec.v);
+    }
+  }
+  // 동기화가 끝났는데 저장소에 없는 설정은 이 기기 것을 올림
+  async function cfgSeed() {
+    for (const k of CFG_KEYS) { const v = Store.pref.get(k, null); if (!cfgEmpty(v) && !cfgT[k] && !(await Store.get("legacy", "set_" + k))) cfgSet(k, v); }
+  }
   async function loadData() {
+    await cfgLoad();
     // 업비트 USDT·USDC 사고팔기는 거래소 사이 돈 옮기기라 매매에서 뺌
     st.trades = (await Store.all("trades")).filter((t) => !(t.venue === "upbit" && (t.coin === "USDT" || t.coin === "USDC"))).sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")));
     st.journal = (await Store.all("journal")).sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")));
@@ -443,7 +489,9 @@
     const from = t.venue === "upbit" ? st.upbitFrom : st.bybitFrom;
     return !!from && (t.closeDate || t.date) >= from;
   };
-  const realPnl = (t) => (shadowed(t) ? null : t.pnl ?? tradePnl(t));
+  // 종료 손익 = 매매 손익 + 펀딩비(fund: 받은 돈 +, 낸 돈 −). 2026-12-21 사용자 요청
+  const netPnl = (t) => { const p = t.pnl ?? tradePnl(t); return p == null ? null : p + (t.fund || 0); };
+  const realPnl = (t) => (shadowed(t) ? null : netPnl(t));
   // 손익 날짜: 오전 9시 마감 (09:00 전에 청산한 매매는 전날 손익). 2026-12-01 사용자 요청
   const DAY_CUT = "09:00";
   const prevDay = (d) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() - 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
@@ -464,7 +512,7 @@
   const WD = ["일", "월", "화", "수", "목", "금", "토"];
   function tradeLine(t) {
     const cur = curOf(t), open = t.status === "open", lp = open ? livePrice(t) : null;
-    const p = open ? (lp ? tradePnl(t, lp) : null) : realPnl(t) ?? (t.pnl ?? tradePnl(t));
+    const p = open ? (lp ? tradePnl(t, lp) : null) : realPnl(t) ?? netPnl(t);
     const ex = open ? lp : t.exit, s = t.side === "short" ? -1 : 1;
     const pct = ex && t.en ? (ex / t.en - 1) * 100 * s : null;
     const dup = shadowed(t);
@@ -587,7 +635,7 @@
   }
   function tradeRow(t) {
     const cur = curOf(t), lp = t.status === "open" ? livePrice(t) : null;
-    const pnl = t.status === "open" ? (lp ? tradePnl(t, lp) : null) : (t.pnl ?? tradePnl(t));
+    const pnl = t.status === "open" ? (lp ? tradePnl(t, lp) : null) : netPnl(t);
     const pct = t.status === "open" && lp && t.en ? ((lp / t.en - 1) * 100 * (t.side === "short" ? -1 : 1)) : null;
     return `<div class="item" data-id="${t.id}">
       <div class="l1"><div><span class="badge ${t.side === "buy" ? "spot" : t.side}">${sideName[t.side]}</span><b>${esc(t.coin)}</b> <span class="mut sm">${venueName[t.venue]}${t.src === "bybit" || t.src === "upbit" ? " 자동" : ""} ·${esc(Market.TF[t.tf] ? Market.TF[t.tf].name : t.tf || "")}</span>${t.status === "open" ? ' <span class="badge open">진행 중</span>' : t.hit ? ` <span class="badge spot">${esc(t.hit)}</span>` : ""}</div>
@@ -695,11 +743,14 @@
       if (!en) { $("fErr").textContent = "진입가를 넣어 주세요."; return; }
       const done = chkDone();
       if (done && done.length < CHECK.length && $("fSave").dataset.s !== "1") { $("fSave").dataset.s = "1"; $("fSave").textContent = "체크 생략하고 저장 (한 번 더 누르기)"; $("fErr").textContent = `진입 전 체크 ${CHECK.length - done.length}개가 남았어요.`; return; }
+      const was = old && old.status === "closed" ? [old.en, old.qty, old.side, old.venue].join("|") : null;
       const n = Object.assign(old || { id: Store.uid("t"), date: today(), time: nowHM(), status: "open" }, {
         venue, coin, side: venue === "upbit" ? "buy" : side, tf, en, qty: +$("fQty").value || 0, sl: +$("fSl").value || 0, tp: +$("fTp").value || 0,
         basis: getBasis(), why: $("fWhy").value.trim(), mood: getMood(), moodText: $("fMoodT").value.trim(),
         phase: getPh()[0] || "", conf: getConf()[0] || "",
       });
+      // 끝난 매매의 진입가·수량을 고치면 손익도 다시 계산 (자동 기록은 거래소 손익 그대로)
+      if (was && n.exit && n.src !== "bybit" && n.src !== "upbit" && was !== [n.en, n.qty, n.side, n.venue].join("|")) n.pnl = tradePnl(n);
       if (done) {
         n.chk = { done: done.length, skip: done.length < CHECK.length };
         if (n.chk.skip) await Store.put("journal", { id: "chk_" + n.id, kind: "memo", trade: n.id, date: today(), time: nowHM(), mood: [], text: `체크 생략 · ${n.coin} ${sideName[n.side]} 진입 (빠진 것: ${CHECK.filter((c) => !done.includes(c)).join(", ")})` });
@@ -712,7 +763,8 @@
 
   function tradeDetail(id) {
     const t = st.trades.find((x) => x.id === id); if (!t) return;
-    const cur = curOf(t), lp = livePrice(t), pnl = t.status === "open" ? (lp ? tradePnl(t, lp) : null) : (t.pnl ?? tradePnl(t));
+    const auto = t.src === "bybit" || t.src === "upbit"; // 자동 기록: 진행 중인 건 거래소에서 바로 다시 들어오므로 삭제 단추 없음
+    const cur = curOf(t), lp = livePrice(t), pnl = t.status === "open" ? (lp ? tradePnl(t, lp) : null) : netPnl(t);
     sheet(`<div class="sh"><h2><span class="badge ${t.side === "buy" ? "spot" : t.side}">${sideName[t.side]}</span>${esc(t.coin)} ${venueName[t.venue]}</h2><button class="ghost" id="shX">닫기</button></div>
       <div class="card"><div class="kv">
         <span>날짜</span><b>${esc(t.date)} ${esc(t.time || "")}</b>
@@ -723,6 +775,7 @@
         ${t.chk ? `<span>진입 전 체크</span><b class="${t.chk.skip ? "dn" : ""}">${t.chk.skip ? `생략 (${t.chk.done}/${CHECK.length})` : "다 함"}</b>` : ""}
         ${t.status === "open" ? `<span>현재가</span><b>${lp ? Chart.fmtP(lp) : "—"}</b><span>평가 손익</span><b class="${sgn(pnl || 0)}">${pnl == null ? "—" : money(pnl, cur)}</b>`
         : `<span>청산가</span><b>${t.exit ? Chart.fmtP(t.exit) : "—"} (${esc(t.closeDate || "")})</b><span>실현 손익</span><b class="${sgn(pnl || 0)}">${pnl == null ? "—" : money(pnl, cur)}</b><span>결과</span><b>${esc(t.hit || "—")}</b>`}
+        ${t.fund ? `<span>펀딩비${t.status === "open" ? " (지금까지)" : " (손익에 포함)"}</span><b class="${sgn(t.fund)}">${money(t.fund, curOf(t))}</b>` : ""}
       </div></div>
       <div class="card"><h3>매매 근거</h3><div class="chips">${(t.basis || []).map((b) => `<button class="on" disabled>${esc(b)}</button>`).join("") || '<span class="mut sm">없음</span>'}</div>${t.why ? `<p style="white-space:pre-wrap;margin:10px 0 0">${esc(t.why)}</p>` : ""}</div>
       <div class="card"><h3>심리 상태</h3><div class="chips">${(t.mood || []).map((b) => `<button class="on" disabled>${esc(b)}</button>`).join("") || '<span class="mut sm">없음</span>'}</div>${t.moodText ? `<p style="white-space:pre-wrap;margin:10px 0 0">${esc(t.moodText)}</p>` : ""}
@@ -734,7 +787,7 @@
           : `<button class="addPic" data-add="${f}">+ ${name} 사진 넣기 <small>(스크린샷)</small></button>`;
       }).join("")}
       <input type="file" id="dPic" accept="image/*" hidden>
-      <div class="row wrap">${t.status === "open" ? `${t.src === "bybit" || t.src === "upbit" ? "" : '<button id="dClose">청산 기록</button>'}<button class="primary" id="dBasis">근거 적기</button>` : '<button id="dReopen">진행 중으로 되돌리기</button>'}<button id="dEdit">수정</button><button class="danger" id="dDel">삭제</button></div>`);
+      <div class="row wrap">${t.status === "open" ? `${t.src === "bybit" || t.src === "upbit" ? "" : '<button id="dClose">청산 기록</button>'}<button class="primary" id="dBasis">근거 적기</button>` : auto ? "" : '<button id="dReopen">진행 중으로 되돌리기</button>'}<button id="dEdit">수정</button>${auto && t.status === "open" ? "" : '<button class="danger" id="dDel">삭제</button>'}</div>`);
     $("shX").onclick = closeSheet;
     $("dEdit").onclick = () => tradeForm(t);
     $("sheetIn").querySelectorAll("[data-nd]").forEach((b) => b.onclick = async () => { if (await delNote(t.id, b.dataset.at)) { tradeDetail(t.id); renderOpen(); } });
@@ -750,8 +803,9 @@
     if ($("dClose")) $("dClose").onclick = () => closeForm(t);
     if ($("dBasis")) $("dBasis").onclick = () => basisForm(t.id);
     if ($("dReopen")) $("dReopen").onclick = async () => { Object.assign(t, { status: "open", exit: 0, pnl: null, hit: "" }); await Store.put("trades", t); await loadData(); tradeDetail(t.id); renderTrades(); };
-    $("dDel").onclick = async (e) => {
+    if ($("dDel")) $("dDel").onclick = async (e) => {
       if (e.target.dataset.s !== "1") { e.target.dataset.s = "1"; e.target.textContent = "한 번 더 누르면 삭제"; return; }
+      if (auto) await Store.bury(t.id);
       await Store.del("trades", t.id); await loadData(); closeSheet(); renderTrades(); toast("삭제했어요");
     };
   }
@@ -1160,7 +1214,7 @@
       // 수량·규모 (규모 = 수량 × 지금 가격, 선물은 레버리지 옆에 증거금도). 2026-12-07 사용자 요청
       const lp = livePrice(t), q = +t.qty || 0, size = q && (lp || t.en) ? q * (lp || t.en) : null, cur = curOf(t);
       const qs = q ? q.toLocaleString("en-US", { maximumFractionDigits: q >= 100 ? 0 : q >= 1 ? 3 : 5 }) : "";
-      const l3 = q ? `<div class="l3"><span>${qs} ${esc(t.coin)}</span>${size ? `<span>규모 <b>${money(size, cur)}</b></span>` : ""}${t.lev > 1 && size ? `<span>${t.lev}배 · 증거금 ${money(size / t.lev, cur)}</span>` : ""}</div>` : "";
+      const l3 = q ? `<div class="l3"><span>${qs} ${esc(t.coin)}</span>${size ? `<span>규모 <b>${money(size, cur)}</b></span>` : ""}${t.lev > 1 && size ? `<span>${t.lev}배 · 증거금 ${money(size / t.lev, cur)}</span>` : ""}${t.fund ? `<span>펀딩비 <b class="${sgn(t.fund)}">${money(t.fund, cur)}</b></span>` : ""}</div>` : "";
       return tradeRow(t).replace(`<b>${esc(t.coin)}</b>`, `<i class="live"></i><b>${esc(t.coin)}</b>`).replace(/(<div class="l2"><span>)/, `$1보유 ${days}일 · `).replace(/<\/div>\s*$/, l3 + line + pn + "</div>");
     }).join("") : `<div class="empty">진행 중인 포지션이 없어요.</div>`;
     $("hOpen").querySelectorAll(".item").forEach((el) => el.onclick = () => tradeDetail(el.dataset.id));
@@ -1407,11 +1461,12 @@
     });
     $("wdList").querySelectorAll("[data-wdel]").forEach((b) => b.onclick = async () => {
       if (b.dataset.s !== "1") { b.dataset.s = "1"; b.textContent = "한 번 더"; return; }
+      if (b.dataset.wdel.startsWith("ub_")) await Store.bury(b.dataset.wdel);
       await Store.del("cash", b.dataset.wdel); await loadData(); renderCash(); renderHome();
     });
   }
-  $("wdTarget").oninput = () => { Store.pref.set("wdTarget", $("wdTarget").value); renderCash(); };
-  $("wdPct").oninput = () => { Store.pref.set("wdPct", $("wdPct").value); renderCash(); };
+  $("wdTarget").oninput = () => { cfgSet("wdTarget", $("wdTarget").value); renderCash(); };
+  $("wdPct").oninput = () => { cfgSet("wdPct", $("wdPct").value); renderCash(); };
   $("wdAdd").onclick = () => {
     sheet(`<div class="sh"><h2>출금 · 입금 기록</h2><button class="ghost" id="shX">닫기</button></div>
       <div class="card">
@@ -1527,7 +1582,7 @@
     const s = lossStreak();
     const sn = s.n >= 2 ? streakNormal() : null;
     if (sn) out.push(s.n <= sn.max ? { lv: "info", text: `${s.n}연속 손실은 정상 범위 · 승률 ${Math.round(sn.p * 100)}%면 ${sn.N}번 중 ${sn.max}연속은 보통 나와요 (전략 문제 아님)` } : { lv: "warn", text: `${s.n}연속 손실 · 내 승률로 보통 나오는 ${sn.max}연속보다 많아요, 방법·컨디션 점검` });
-    if (s.n >= MIND.streak) out.push(s.last === today() ? { lv: "warn", text: `${s.n}연속 손절 · 오늘은 여기까지가 좋아요` } : { lv: "info", text: `최근 ${s.n}연속 손절 · 다음 진입은 한 번 더 확인해요` });
+    if (s.n >= MIND.streak) out.push(s.last === tradeDay() ? { lv: "warn", text: `${s.n}연속 손절 · 오늘은 여기까지가 좋아요` } : { lv: "info", text: `최근 ${s.n}연속 손절 · 다음 진입은 한 번 더 확인해요` });
     const tl = tiltScore();
     if (tl.v >= 60) out.unshift({ lv: "warn", text: `틸트 ${tl.v}점 · 감정이 많이 흔들려요, 오늘은 쉬어 가요` });
     const n = entries(today()).filter((e) => e.t.date === today()).length;
@@ -2214,24 +2269,24 @@
       <span>자주 나온 심리</span><b style="font-family:var(--font)">${esc(w.top.join(" · ") || "—")}</b></div>`;
   }
 
-  $("mcRulesSave").onclick = () => { Store.pref.set("rules", $("mcRules").value.trim()); toast("내 매매 규칙을 저장했어요 · 홈과 새 매매에 보여요"); };
+  $("mcRulesSave").onclick = () => { cfgSet("rules", $("mcRules").value.trim()); toast("내 매매 규칙을 저장했어요 · 홈과 새 매매에 보여요"); };
   ["mcFrom", "mcTo"].forEach((id) => $(id).addEventListener("change", () => {
     const f = +$("mcFrom").value, t = +$("mcTo").value;
     if (!(f >= 0 && f <= 24 && t >= 0 && t <= 24) || f === t) { toast("0~24 사이로 넣어 주세요"); return; }
-    Store.pref.set("hours", { from: f, to: t }); renderTilt(); toast(`매매 시간을 ${f}~${t}시로 정했어요`);
+    cfgSet("hours", { from: f, to: t }); renderTilt(); toast(`매매 시간을 ${f}~${t}시로 정했어요`);
   }));
   // 중요 일정 (리스크 매니저)
   function renderEvents() {
     const cut = Date.now() - 864e5, list = evList().filter((e) => evTs(e) >= cut).sort((a, b) => evTs(a) - evTs(b));
-    if (list.length !== evList().length) Store.pref.set("events", list); // 하루 지난 일정은 지움
+    if (list.length !== evList().length) cfgSet("events", list); // 하루 지난 일정은 지움
     $("rkEvList").innerHTML = list.length ? list.map((e, i) => `<div class="kvrow"><span>${Math.abs(evTs(e) - Date.now()) <= 36e5 ? '<span class="badge warn">지금 주의</span> ' : ""}${esc(e.d.slice(5))} ${esc(e.t || "")} · <b>${esc(e.name || "")}</b></span><button class="sm ghost danger" data-evd="${i}">삭제</button></div>`).join("")
       : `<div class="empty">넣어 둔 일정이 없어요.</div>`;
-    $("rkEvList").querySelectorAll("[data-evd]").forEach((b) => b.onclick = () => { list.splice(+b.dataset.evd, 1); Store.pref.set("events", list); renderEvents(); });
+    $("rkEvList").querySelectorAll("[data-evd]").forEach((b) => b.onclick = () => { list.splice(+b.dataset.evd, 1); cfgSet("events", list); renderEvents(); });
   }
   $("rkEvAdd").onclick = () => {
     const d = $("rkEvD").value, t = $("rkEvT").value || "21:30", name = $("rkEvN").value.trim() || "중요 일정";
     if (!d) { toast("날짜를 골라 주세요"); return; }
-    Store.pref.set("events", evList().concat([{ d, t, name }])); $("rkEvN").value = ""; renderEvents(); toast("일정을 넣었어요 · 앞뒤 1시간 진입하면 경고해요");
+    cfgSet("events", evList().concat([{ d, t, name }])); $("rkEvN").value = ""; renderEvents(); toast("일정을 넣었어요 · 앞뒤 1시간 진입하면 경고해요");
   };
   // 리스크 매니저 화면
   const rk = { coin: st.coin, side: "long" };
@@ -2239,7 +2294,7 @@
   seg($("rkSide"), [["롱", "long"], ["숏", "short"]], rk.side, (v) => { rk.side = v; rkCalc(); });
   ["rkEn", "rkSl", "rkLev", "rkRisk"].forEach((id) => $(id).addEventListener("input", rkCalc));
   [["rkCPer", "per"], ["rkCDay", "day"], ["rkCLev", "lev"]].forEach(([id, k]) => $(id).addEventListener("change", () => {
-    const c = Store.pref.get("risk", {}), v = +$(id).value; if (v > 0) c[k] = v; else delete c[k]; Store.pref.set("risk", c);
+    const c = Store.pref.get("risk", {}), v = +$(id).value; if (v > 0) c[k] = v; else delete c[k]; cfgSet("risk", c);
     renderRiskLive(); rkCalc(); toast("거부 기준을 바꿨어요");
   }));
   const pxS = (v) => (v ? Chart.fmtP(v) : "—");
@@ -2405,10 +2460,11 @@
     return `노트에서 매매 ${trades.length}건, 일지 ${journal.length}개, 출금·입금 ${cash.length}건을 가져왔어요.`;
   }
   async function backup() {
-    return { app: "trade-agent", v: 1, at: new Date().toISOString(), trades: await Store.all("trades"), journal: await Store.all("journal"), drawings: await Store.all("drawings"), legacy: await Store.all("legacy"), cash: await Store.all("cash") };
+    return { app: "trade-agent", v: 1, at: new Date().toISOString(), trades: await Store.all("trades"), journal: await Store.all("journal"), drawings: await Store.all("drawings"), legacy: await Store.all("legacy"), cash: await Store.all("cash"), settings: Object.fromEntries(CFG_KEYS.map((k) => [k, Store.pref.get(k, null)])) };
   }
   async function restore(d) {
     for (const k of ["trades", "journal", "drawings", "legacy", "cash"]) if (d[k]) await Store.putMany(k, d[k]);
+    for (const [k, v] of Object.entries(d.settings || {})) if (CFG_KEYS.includes(k) && !cfgEmpty(v) && cfgEmpty(Store.pref.get(k, null))) cfgSet(k, v); // 비어 있는 설정만 백업으로 채움
     await loadData(); await loadDrawings();
     return `백업을 불러왔어요 (매매 ${(d.trades || []).length}건, 일지 ${(d.journal || []).length}개).`;
   }
@@ -2435,6 +2491,7 @@
   };
 
   // ---------- 폰·PC 동기화 ----------
+  let cfgSeeded = false;
   Sync.init(async () => {
     await loadData(); await loadDrawings();
     if ($("vHome").classList.contains("on")) renderHome();
@@ -2442,6 +2499,8 @@
     if ($("vJournal").classList.contains("on")) renderJournal();
     if ($("vAcct").classList.contains("on")) renderAcct();
   }, (s, u) => {
+    if (u && s.synced && !cfgSeeded) { cfgSeeded = true; cfgSeed(); }
+    if (!u) cfgSeeded = false;
     $("syncMsg").innerHTML = u ? `<b>${esc(u.email || "로그인됨")}</b> · ${esc(s.msg)}` : esc(s.msg);
     $("syncErr").textContent = s.err || "";
     const b = $("syncBtn");

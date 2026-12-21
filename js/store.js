@@ -44,6 +44,11 @@ const Store = (() => {
     });
   }
   const all = (store) => tx(store, "readonly", (s) => s.getAll());
+  const keys = (store) => tx(store, "readonly", (s) => s.getAllKeys());
+  // 자동으로 가져온 기록을 사용자가 지우면 표시를 남겨서, 거래소에서 다시 읽어도 되살아나지 않게 함 (2026-12-21)
+  const DEAD = "adel_";
+  const bury = (id) => put("legacy", { id: DEAD + id });
+  const buried = async () => new Set((await keys("legacy")).filter((k) => String(k).startsWith(DEAD)).map((k) => k.slice(DEAD.length)));
   const get = (store, id) => tx(store, "readonly", (s) => s.get(id));
   // 앱에서 바꾸는 것: 시각(u)을 찍고 동기화에 알림
   const put = async (store, obj) => { obj.u = Date.now(); await tx(store, "readwrite", (s) => s.put(obj)); emit(store, "put", obj); };
@@ -65,5 +70,5 @@ const Store = (() => {
     set(k, v) { try { localStorage.setItem("ta_" + k, JSON.stringify(v)); } catch {} },
   };
   const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  return { STORES, all, get, put, del, putMany, rawPut, rawDel, onChange, pref, uid };
+  return { STORES, all, get, keys, bury, buried, put, del, putMany, rawPut, rawDel, onChange, pref, uid };
 })();
