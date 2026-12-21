@@ -1663,7 +1663,7 @@
   }
   const frList = (c) => { const f = fr3Of(c); return FR_EX.map(([k, n]) => `${n} ${frS(f[k])}`).join(", "); };
   // 고래 vs 개미: OKX 상위 5% 트레이더(미결제 포지션 규모 기준)의 포지션 롱 비중 vs OKX 전체 계좌 롱 비중 (4시간 단위 30일)
-  // OKX는 브라우저에서 바로 못 받아서 GitHub가 1시간마다 받아 둔 파일(data 브랜치 okx.json)을 읽음. 없으면 바이낸스 상위 20%로 대신. 2026-12-01 사용자 요청
+  // OKX는 브라우저에서 바로 못 받아서 GitHub가 10분마다 받아 둔 파일(data 브랜치 okx.json)을 읽음. 없으면 바이낸스 상위 20%로 대신. 2026-12-01 사용자 요청
   const OKX_URL = "https://raw.githubusercontent.com/luckybaby8837-dev/trading-agent/data/okx.json";
   st.whale = {}; st.whaleSrc = "";
   let whaleAt = 0;
@@ -1671,7 +1671,7 @@
   st.whPx = {};
   let whPxAt = 0, whPxOn = Store.pref.get("whPx", true);
   async function loadWhalePx() {
-    if (Date.now() - whPxAt < 10 * 60e3) return;
+    if (Date.now() - whPxAt < 4 * 60e3) return;
     whPxAt = Date.now();
     await Promise.all(Market.COINS.map(async (c) => {
       try {
@@ -1682,7 +1682,7 @@
   }
   const loadWhale = () => Promise.all([loadWhaleRatio(), loadWhalePx()]);
   async function loadWhaleRatio() {
-    if (Date.now() - whaleAt < 10 * 60e3) return;
+    if (Date.now() - whaleAt < 4 * 60e3) return;
     whaleAt = Date.now();
     try {
       const r = await fetch(OKX_URL + "?t=" + Math.floor(Date.now() / 300e3));
@@ -1709,6 +1709,9 @@
     const w = d.w[d.w.length - 1].v, a = d.a[d.a.length - 1].v, df = (now, old) => (old == null ? null : now - old);
     return { w, a, dw1: df(w, agoV(d.w, 24)), da1: df(a, agoV(d.a, 24)), dw7: df(w, agoV(d.w, 168)), da7: df(a, agoV(d.a, 168)), at: d.w[d.w.length - 1].t };
   }
+  const hmS = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  // 마지막 값의 시각: 오늘이면 시:분, 아니면 날짜까지. 1시간 넘게 지났으면 늦었다고 표시
+  const whAtS = (t) => `${new Date(t).toDateString() === new Date().toDateString() ? "" : md(t) + " "}${hmS(t)} 기준${Date.now() - t > 3600e3 ? " (늦음)" : ""}`;
   const ppS = (v) => (v == null ? "—" : (v >= 0 ? "+" : "") + v.toFixed(1) + "%p");
   // 고래 그래프: 두 선을 한 칸에, 높이를 예전의 2배로 하고 눈금을 촘촘하게 (2026-12-03 사용자 요청)
   // 50%보다 위(롱이 많음)는 옅은 초록, 아래(숏이 많음)는 옅은 빨강 바탕. 누르면 그 시점 값
@@ -1755,7 +1758,7 @@
       const [c1, c2] = hv.querySelectorAll("circle"); c1.setAttribute("cx", xx); c1.setAttribute("cy", Y(pw_.v)); c2.setAttribute("cx", X(pa.t)); c2.setAttribute("cy", Y(pa.v));
       const dt = new Date(pw_.t);
       tip.hidden = false;
-      tip.innerHTML = `<b>${md(pw_.t)} ${String(dt.getHours()).padStart(2, "0")}시</b><span><i class="kW"></i>고래 ${pw_.v.toFixed(1)}%</span><span><i class="kA"></i>전체 ${pa.v.toFixed(1)}%</span>` + (hasPx ? `<span><i class="kP"></i>${c} ${pF(near(px, pw_.t).v)}</span>` : "");
+      tip.innerHTML = `<b>${md(pw_.t)} ${dt.getMinutes() ? hmS(pw_.t) : String(dt.getHours()).padStart(2, "0") + "시"}</b><span><i class="kW"></i>고래 ${pw_.v.toFixed(1)}%</span><span><i class="kA"></i>전체 ${pa.v.toFixed(1)}%</span>` + (hasPx ? `<span><i class="kP"></i>${c} ${pF(near(px, pw_.t).v)}</span>` : "");
       tip.style.left = Math.min(W - tip.offsetWidth - 2, Math.max(2, xx - tip.offsetWidth / 2)) + "px";
       tip.style.top = (ev.clientY - r.top < H / 2 ? H - B - tip.offsetHeight - 4 : 0) + "px";
     };
@@ -1777,10 +1780,10 @@
   function renderWhale() {
     const box = $("whBody"); if (!box) return;
     if (!Market.COINS.includes(whCoin)) whCoin = Market.COINS[0];
-    const okx = st.whaleSrc !== "binance";
-    $("whSrc").textContent = okx ? "OKX 선물 · 롱 비중" : "바이낸스 선물 · 롱 비중 (OKX 자료를 못 받아 대신)";
+    const okx = st.whaleSrc !== "binance", cur = whaleSum(whCoin);
+    $("whSrc").textContent = okx ? "OKX 롱 비중" + (cur ? " · " + whAtS(cur.at) : "") : "바이낸스 선물 · 롱 비중 (OKX 자료를 못 받아 대신)";
     $("whNote").textContent = okx
-      ? "고래 = OKX에서 미결제 포지션 규모 상위 5% 트레이더의 포지션 기준, 전체 = OKX 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일, 10~20분마다 갱신돼요."
+      ? "고래 = OKX에서 미결제 포지션 규모 상위 5% 트레이더의 포지션 기준, 전체 = OKX 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일이고, 맨 끝 값은 약 10분마다 갱신돼요."
       : "고래 = 바이낸스 증거금 상위 20% 계좌의 포지션 기준, 전체 = 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일이에요.";
     box.innerHTML = `<div class="seg" id="whSeg" style="margin-bottom:8px"></div>` + [whCoin].map((c) => {
       const s = whaleSum(c);
@@ -2541,6 +2544,9 @@
     loadFng(); setInterval(loadFng, 15 * 60e3);
     loadFr3(); setInterval(loadFr3, 5 * 60e3);
     liqStart(); loadLiqH(); setInterval(loadLiqH, 15 * 60e3);
+    // 시장 탭을 켜 둔 채로 있어도 고래 vs 개미가 새로 바뀌게
+    const whTick = () => { if (!document.hidden && $("vMarket").classList.contains("on")) loadWhale().then(renderWhale); };
+    setInterval(whTick, 5 * 60e3); document.addEventListener("visibilitychange", whTick);
     pollUpbit(); setInterval(pollUpbit, 4000);
     await loadChart();
     if (keep === "vChart") { lastTab = keep; showView(keep); }
