@@ -320,6 +320,8 @@ body[data-v="vChart"] #topMain{display:none}
 .whC text{font-family:var(--mono);font-size:10.5px;fill:var(--mut)}.whC .ya{text-anchor:end}.whC .y50{fill:var(--tx);font-weight:700}.whTip[hidden]{display:none}
 .whC path{fill:none;stroke-width:2.2;stroke-linejoin:round}.whC .lW{stroke:var(--ac)}.whC .lA{stroke:#f5a524}
 .whC .dW{fill:var(--ac)}.whC .dA{fill:#f5a524}.whC .eW{fill:var(--ac);font-weight:700;font-size:12px}.whC .eA{fill:#f5a524;font-weight:700;font-size:12px}
+.kP{background:var(--tx);opacity:.6}.whC .lP{stroke:var(--tx);stroke-width:1.4;opacity:.55}.whC .eP{fill:var(--tx);font-size:11.5px}.whC .pT{font-size:10px}
+.whPx{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;color:var(--mut);cursor:pointer}.whPx input{width:16px;height:16px;margin:0}.whPx i{width:10px;height:3px;border-radius:2px}
 .whC .hl{stroke:var(--tx);stroke-width:1;opacity:.5}
 .whC .bgUp{fill:var(--up);opacity:.07}.whC .bgDn{fill:var(--dn);opacity:.07}
 .whTip{position:absolute;top:0;display:flex;flex-direction:column;gap:1px;padding:5px 8px;border-radius:8px;background:var(--card2);border:1px solid var(--bd);font-size:11.5px;pointer-events:none;white-space:nowrap}.whTip i{display:inline-block;width:8px;height:3px;margin-right:4px;vertical-align:middle}

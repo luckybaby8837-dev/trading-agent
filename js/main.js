@@ -1667,7 +1667,21 @@
   const OKX_URL = "https://raw.githubusercontent.com/luckybaby8837-dev/trading-agent/data/okx.json";
   st.whale = {}; st.whaleSrc = "";
   let whaleAt = 0;
-  async function loadWhale() {
+  // 그래프에 겹쳐 그릴 가격 (4시간봉 시가 = 그 시각 가격, 마지막은 현재가) 2026-12-21 사용자 요청
+  st.whPx = {};
+  let whPxAt = 0, whPxOn = Store.pref.get("whPx", true);
+  async function loadWhalePx() {
+    if (Date.now() - whPxAt < 10 * 60e3) return;
+    whPxAt = Date.now();
+    await Promise.all(Market.COINS.map(async (c) => {
+      try {
+        const b = await Market.klines(c, "4h", 200);
+        if (b.length) st.whPx[c] = { pts: b.map((x) => ({ t: x.t, v: x.o })), now: b[b.length - 1].c };
+      } catch { whPxAt = 0; }
+    }));
+  }
+  const loadWhale = () => Promise.all([loadWhaleRatio(), loadWhalePx()]);
+  async function loadWhaleRatio() {
     if (Date.now() - whaleAt < 10 * 60e3) return;
     whaleAt = Date.now();
     try {
@@ -1714,11 +1728,23 @@
     if (lo < 50 && hi > 50) g += `<line x1="${L}" x2="${L + pw}" y1="${Y(50)}" y2="${Y(50)}" class="g50"/><text x="${L - 6}" y="${Y(50) + 3.5}" class="ya y50">50%</text>`;
     const xs = [t0, t0 + (t1 - t0) / 2, t1].map((t, k) => `<text x="${X(t)}" y="${H - 5}" class="xa" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">${k === 2 ? "지금" : md(t)}</text>`).join("");
     const lw = d.w[d.w.length - 1], la = d.a[d.a.length - 1];
-    let yw = Y(lw.v), ya = Y(la.v);
-    if (Math.abs(yw - ya) < 14) { const mid = (yw + ya) / 2, up = lw.v > la.v; yw = mid + (up ? -7 : 7); ya = mid + (up ? 7 : -7); }
+    // 가격 선: 눈금은 따로 (30일 최저~최고를 칸 높이에 맞춤)
+    const px = whPxOn && st.whPx[c] ? st.whPx[c].pts.filter((p) => p.t >= t0 && p.t < t1).concat({ t: t1, v: st.whPx[c].now }) : [];
+    const hasPx = px.length > 1, pv = px.map((p) => p.v), pMn = Math.min(...pv), pMx = Math.max(...pv);
+    const YP = (v) => T + 16 + (pMx - v) / (pMx - pMn || 1) * (ph - 32);
+    const pF = (v) => Math.round(v).toLocaleString("en-US");
+    let price = "";
+    if (hasPx) {
+      const ext = (v, dy) => { const p = px.find((q) => q.v === v), x = X(p.t); return `<text x="${Math.max(L + 24, Math.min(L + pw - 24, x))}" y="${YP(v) + dy}" class="pT" text-anchor="middle">${pF(v)}</text>`; };
+      price = `<path d="${px.map((p, k) => `${k ? "L" : "M"}${X(p.t).toFixed(1)},${YP(p.v).toFixed(1)}`).join("")}" class="lP"/>${ext(pMx, -5)}${ext(pMn, 13)}`;
+    }
+    // 오른쪽 끝 값 이름표: 서로 14px 이상 떨어지게
+    const lbs = [{ k: "w", y: Y(lw.v) }, { k: "a", y: Y(la.v) }].concat(hasPx ? { k: "p", y: YP(px[px.length - 1].v) } : []).sort((p, q) => p.y - q.y);
+    for (let n = 0; n < 20; n++) for (let k = 1; k < lbs.length; k++) { const o = 14 - (lbs[k].y - lbs[k - 1].y); if (o > 0.1) { lbs[k].y += o / 2; lbs[k - 1].y -= o / 2; } }
+    const ly = Object.fromEntries(lbs.map((b) => [b.k, b.y])), yw = ly.w, ya = ly.a;
     const end = `<circle cx="${X(lw.t)}" cy="${Y(lw.v)}" r="3.5" class="dW"/><circle cx="${X(la.t)}" cy="${Y(la.v)}" r="3.5" class="dA"/>
-      <text x="${L + pw + 6}" y="${yw + 4}" class="eW">${lw.v.toFixed(1)}%</text><text x="${L + pw + 6}" y="${ya + 4}" class="eA">${la.v.toFixed(1)}%</text>`;
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}${xs}<path d="${path(d.a)}" class="lA"/><path d="${path(d.w)}" class="lW"/>${end}
+      <text x="${L + pw + 6}" y="${yw + 4}" class="eW">${lw.v.toFixed(1)}%</text><text x="${L + pw + 6}" y="${ya + 4}" class="eA">${la.v.toFixed(1)}%</text>` + (hasPx ? `<text x="${L + pw + 6}" y="${ly.p + 4}" class="eP">${pF(px[px.length - 1].v)}</text>` : "");
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}${xs}${price}<path d="${path(d.a)}" class="lA"/><path d="${path(d.w)}" class="lW"/>${end}
       <g class="hv" style="display:none"><line y1="${T}" y2="${T + ph}" class="hl"/><circle r="4" class="dW"/><circle r="4" class="dA"/></g></svg><div class="whTip" hidden></div>`;
     const svg = el.querySelector("svg"), hv = svg.querySelector(".hv"), tip = el.querySelector(".whTip");
     const near = (arr, t) => arr.reduce((b, p) => (Math.abs(p.t - t) < Math.abs(b.t - t) ? p : b), arr[0]);
@@ -1729,7 +1755,7 @@
       const [c1, c2] = hv.querySelectorAll("circle"); c1.setAttribute("cx", xx); c1.setAttribute("cy", Y(pw_.v)); c2.setAttribute("cx", X(pa.t)); c2.setAttribute("cy", Y(pa.v));
       const dt = new Date(pw_.t);
       tip.hidden = false;
-      tip.innerHTML = `<b>${md(pw_.t)} ${String(dt.getHours()).padStart(2, "0")}시</b><span><i class="kW"></i>고래 ${pw_.v.toFixed(1)}%</span><span><i class="kA"></i>전체 ${pa.v.toFixed(1)}%</span>`;
+      tip.innerHTML = `<b>${md(pw_.t)} ${String(dt.getHours()).padStart(2, "0")}시</b><span><i class="kW"></i>고래 ${pw_.v.toFixed(1)}%</span><span><i class="kA"></i>전체 ${pa.v.toFixed(1)}%</span>` + (hasPx ? `<span><i class="kP"></i>${c} ${pF(near(px, pw_.t).v)}</span>` : "");
       tip.style.left = Math.min(W - tip.offsetWidth - 2, Math.max(2, xx - tip.offsetWidth / 2)) + "px";
       tip.style.top = (ev.clientY - r.top < H / 2 ? H - B - tip.offsetHeight - 4 : 0) + "px";
     };
@@ -1760,12 +1786,14 @@
       const s = whaleSum(c);
       if (!s) return `<div class="wh"><b>${c}</b> <span class="mut sm">불러오는 중…</span></div>`;
       return `<div class="wh"><div class="whTop"><b>${c}</b><span><i class="kW"></i>고래(${okx ? "상위 5%" : "상위 20%"}) 롱 <b>${s.w.toFixed(1)}%</b></span><span><i class="kA"></i>전체 롱 <b>${s.a.toFixed(1)}%</b></span></div>
+        <label class="whPx"><input type="checkbox" id="whPxT"${whPxOn ? " checked" : ""}><i class="kP"></i>${c} 가격 겹쳐 보기</label>
         <div class="whC" data-c="${c}"></div>
         <table class="dst"><tr><th>롱 비중 변화</th><th>24시간</th><th>7일</th></tr>
           <tr><td>고래</td><td>${ppS(s.dw1)}</td><td>${ppS(s.dw7)}</td></tr><tr><td>전체</td><td>${ppS(s.da1)}</td><td>${ppS(s.da7)}</td></tr></table>
         <p class="mut sm whN">${whaleNote(s)}</p></div>`;
     }).join("");
     seg($("whSeg"), Market.COINS.map((c) => [c, c]), whCoin, (v) => { whCoin = v; Store.pref.set("whCoin", v); renderWhale(); });
+    if ($("whPxT")) $("whPxT").onchange = (e) => { whPxOn = e.target.checked; Store.pref.set("whPx", whPxOn); box.querySelectorAll(".whC").forEach(drawWhale); };
     box.querySelectorAll(".whC").forEach(drawWhale);
   }
   const whaleText = (c) => { const s = whaleSum(c); return s ? `고래 vs 개미(${st.whaleSrc === "binance" ? "바이낸스" : "OKX"} 선물 롱 비중): 고래(${whaleWho()} 포지션) ${s.w.toFixed(1)}% (24시간 ${ppS(s.dw1)}, 7일 ${ppS(s.dw7)}) · 전체 계좌 ${s.a.toFixed(1)}% (24시간 ${ppS(s.da1)}, 7일 ${ppS(s.da7)})` : "고래 vs 개미: 못 불러옴"; };
