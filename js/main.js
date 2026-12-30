@@ -1771,23 +1771,39 @@
   // 고래 그래프: 두 선을 한 칸에, 높이를 예전의 2배로 하고 눈금을 촘촘하게 (2026-12-03 사용자 요청)
   // 50%보다 위(롱이 많음)는 옅은 초록, 아래(숏이 많음)는 옅은 빨강 바탕. 누르면 그 시점 값
   const md = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  // 확대·축소 (2026-12-30 사용자 요청): 보이는 구간 = 전체 30일 중 a~b (0~1). 두 손가락 벌리기·좁히기, PC는 휠, 끌면 옆으로
+  let whZ = { a: 0, b: 1 };
+  const WH_MIN = 2 / 30; // 가장 크게 확대하면 2일
+  function whZoomSet(a, b) {
+    let s = Math.min(1, Math.max(WH_MIN, b - a)); a = Math.max(0, Math.min(1 - s, a));
+    whZ = { a, b: a + s };
+  }
   function drawWhale(el) {
-    const c = el.dataset.c, d = st.whale[c]; if (!d) return;
+    const c = el.dataset.c, D = st.whale[c]; if (!D) return;
     const W = Math.max(260, el.clientWidth || 320), H = 300, L = 36, R = 48, T = 10, B = 20, pw = W - L - R, ph = H - T - B;
-    const vals = [...d.w, ...d.a].map((x) => x.v), mn = Math.min(...vals), mx = Math.max(...vals), span = Math.max(mx - mn, 4);
-    const step = [1, 2, 5, 10].find((s) => span / s <= 9) || 10, pad = span * 0.06;
+    const T0 = Math.min(D.w[0].t, D.a[0].t), T1 = Math.max(D.w[D.w.length - 1].t, D.a[D.a.length - 1].t);
+    const t0 = T0 + whZ.a * (T1 - T0), t1 = T0 + whZ.b * (T1 - T0), zoomed = whZ.b - whZ.a < 0.999;
+    // 보이는 구간 + 양 끝 바깥 점 하나씩 (선이 칸 끝까지 이어지게)
+    const cut = (arr) => { const i0 = Math.max(0, arr.findIndex((p) => p.t >= t0) - 1); let i1 = arr.findIndex((p) => p.t > t1); i1 = i1 < 0 ? arr.length - 1 : i1; return arr.slice(i0, i1 + 1); };
+    const d = { w: cut(D.w), a: cut(D.a) };
+    const inV = (p) => p.t >= t0 && p.t <= t1;
+    const vals = [...d.w, ...d.a].filter(inV).map((x) => x.v);
+    if (!vals.length) vals.push(...[...d.w, ...d.a].map((x) => x.v));
+    const mn = Math.min(...vals), mx = Math.max(...vals), span = Math.max(mx - mn, zoomed ? 2 : 4);
+    const step = [0.5, 1, 2, 5, 10].find((s) => span / s <= 9) || 10, pad = span * 0.06;
     const lo = Math.max(0, Math.floor((mn - pad) / step) * step), hi = Math.min(100, Math.ceil((mx + pad) / step) * step);
-    const t0 = Math.min(d.w[0].t, d.a[0].t), t1 = Math.max(d.w[d.w.length - 1].t, d.a[d.a.length - 1].t);
     const X = (t) => L + (t - t0) / (t1 - t0 || 1) * pw, Y = (v) => T + (hi - v) / (hi - lo) * ph;
     const path = (arr) => arr.map((p, k) => `${k ? "L" : "M"}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
     const y50 = Math.max(T, Math.min(T + ph, Y(50)));
     let g = `<rect x="${L}" y="${T}" width="${pw}" height="${y50 - T}" class="bgUp"/><rect x="${L}" y="${y50}" width="${pw}" height="${T + ph - y50}" class="bgDn"/>`;
-    for (let v = lo; v <= hi; v += step) if (v !== 50) g += `<line x1="${L}" x2="${L + pw}" y1="${Y(v)}" y2="${Y(v)}" class="g"/><text x="${L - 6}" y="${Y(v) + 3.5}" class="ya">${v}%</text>`;
+    for (let v = lo; v <= hi + 1e-9; v = +(v + step).toFixed(2)) if (v !== 50) g += `<line x1="${L}" x2="${L + pw}" y1="${Y(v)}" y2="${Y(v)}" class="g"/><text x="${L - 6}" y="${Y(v) + 3.5}" class="ya">${+v.toFixed(1)}%</text>`;
     if (lo < 50 && hi > 50) g += `<line x1="${L}" x2="${L + pw}" y1="${Y(50)}" y2="${Y(50)}" class="g50"/><text x="${L - 6}" y="${Y(50) + 3.5}" class="ya y50">50%</text>`;
-    const xs = [t0, t0 + (t1 - t0) / 2, t1].map((t, k) => `<text x="${X(t)}" y="${H - 5}" class="xa" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">${k === 2 ? "지금" : md(t)}</text>`).join("");
-    const lw = d.w[d.w.length - 1], la = d.a[d.a.length - 1];
+    const xl = (t, k) => k === 2 && whZ.b > 0.999 ? "지금" : t1 - t0 < 4 * 864e5 ? `${md(t)} ${String(new Date(t).getHours()).padStart(2, "0")}시` : md(t);
+    const xs = [t0, t0 + (t1 - t0) / 2, t1].map((t, k) => `<text x="${X(t)}" y="${H - 5}" class="xa" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">${xl(t, k)}</text>`).join("");
+    const lastIn = (arr) => arr.filter(inV).pop() || arr[arr.length - 1];
+    const lw = lastIn(d.w), la = lastIn(d.a);
     // 가격 선: 눈금은 따로 (30일 최저~최고를 칸 높이에 맞춤)
-    const px = whPxOn && st.whPx[c] ? st.whPx[c].pts.filter((p) => p.t >= t0 && p.t < t1).concat({ t: t1, v: st.whPx[c].now }) : [];
+    const px = whPxOn && st.whPx[c] ? st.whPx[c].pts.filter((p) => p.t >= t0 && p.t < t1).concat(whZ.b > 0.999 ? { t: t1, v: st.whPx[c].now } : []) : [];
     const hasPx = px.length > 1, pv = px.map((p) => p.v), pMn = Math.min(...pv), pMx = Math.max(...pv);
     const YP = (v) => T + 16 + (pMx - v) / (pMx - pMn || 1) * (ph - 32);
     const pF = (v) => Math.round(v).toLocaleString("en-US");
@@ -1802,13 +1818,14 @@
     const ly = Object.fromEntries(lbs.map((b) => [b.k, b.y])), yw = ly.w, ya = ly.a;
     const end = `<circle cx="${X(lw.t)}" cy="${Y(lw.v)}" r="3.5" class="dW"/><circle cx="${X(la.t)}" cy="${Y(la.v)}" r="3.5" class="dA"/>
       <text x="${L + pw + 6}" y="${yw + 4}" class="eW">${lw.v.toFixed(1)}%</text><text x="${L + pw + 6}" y="${ya + 4}" class="eA">${la.v.toFixed(1)}%</text>` + (hasPx ? `<text x="${L + pw + 6}" y="${ly.p + 4}" class="eP">${pF(px[px.length - 1].v)}</text>` : "");
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}${xs}${price}<path d="${path(d.a)}" class="lA"/><path d="${path(d.w)}" class="lW"/>${end}
+    const cid = "whClip" + c;
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><clipPath id="${cid}"><rect x="${L}" y="0" width="${pw}" height="${H}"/></clipPath></defs>${g}${xs}<g clip-path="url(#${cid})">${price}<path d="${path(d.a)}" class="lA"/><path d="${path(d.w)}" class="lW"/></g>${end}
       <g class="hv" style="display:none"><line y1="${T}" y2="${T + ph}" class="hl"/><circle r="4" class="dW"/><circle r="4" class="dA"/></g></svg><div class="whTip" hidden></div>`;
     const svg = el.querySelector("svg"), hv = svg.querySelector(".hv"), tip = el.querySelector(".whTip");
     const near = (arr, t) => arr.reduce((b, p) => (Math.abs(p.t - t) < Math.abs(b.t - t) ? p : b), arr[0]);
     const show = (ev) => {
       const r = svg.getBoundingClientRect(), x = Math.max(L, Math.min(L + pw, ev.clientX - r.left)), t = t0 + (x - L) / pw * (t1 - t0);
-      const pw_ = near(d.w, t), pa = near(d.a, t), xx = X(pw_.t);
+      const pw_ = near(d.w.filter(inV).length ? d.w.filter(inV) : d.w, t), pa = near(d.a, pw_.t), xx = X(pw_.t);
       hv.style.display = ""; hv.querySelector("line").setAttribute("x1", xx); hv.querySelector("line").setAttribute("x2", xx);
       const [c1, c2] = hv.querySelectorAll("circle"); c1.setAttribute("cx", xx); c1.setAttribute("cy", Y(pw_.v)); c2.setAttribute("cx", X(pa.t)); c2.setAttribute("cy", Y(pa.v));
       const dt = new Date(pw_.t);
@@ -1818,8 +1835,58 @@
       tip.style.top = (ev.clientY - r.top < H / 2 ? H - B - tip.offsetHeight - 4 : 0) + "px";
     };
     const hide = () => { hv.style.display = "none"; tip.hidden = true; };
-    svg.addEventListener("pointerdown", show); svg.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) show(e); });
-    svg.addEventListener("pointerleave", hide); svg.addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") setTimeout(hide, 1500); });
+    el._wh = { show, hide, L, pw };
+    whZoomUi(el);
+    if (el._whOn) return;
+    el._whOn = true;
+    // 손가락 2개: 벌리면 확대, 좁히면 축소, 같이 움직이면 옆으로. 손가락 1개: 그 시점 값. 마우스: 휠 = 확대, 끌기 = 옆으로
+    const P = new Map(); let pin = null, drag = null, raf = 0;
+    const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; drawWhale(el); }); };
+    const fx = (cx) => { const r = el.getBoundingClientRect(), g = el._wh; return Math.max(0, Math.min(1, (cx - r.left - g.L) / g.pw)); };
+    const two = () => { const [p, q] = [...P.values()]; return { d: Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)), cx: (p.x + q.x) / 2 }; };
+    const pinchTo = (m) => {
+      const s = Math.min(1, Math.max(WH_MIN, pin.s * pin.d / m.d)), a = pin.a + pin.f * pin.s - fx(m.cx) * s;
+      whZoomSet(a, a + s); redraw();
+    };
+    // 폰: 두 손가락은 터치로 직접 받음 (브라우저가 화면 확대·스크롤로 가져가지 않게)
+    const tp = (e) => { const [p, q] = e.touches; return { d: Math.max(20, Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY)), cx: (p.clientX + q.clientX) / 2 }; };
+    el.addEventListener("touchstart", (e) => { if (e.touches.length === 2) { e.preventDefault(); const m = tp(e); pin = { d: m.d, f: fx(m.cx), a: whZ.a, s: whZ.b - whZ.a, t: 1 }; el._wh.hide(); } }, { passive: false });
+    el.addEventListener("touchmove", (e) => { if (e.touches.length === 2 && pin) { e.preventDefault(); pinchTo(tp(e)); } }, { passive: false });
+    el.addEventListener("touchend", (e) => { if (e.touches.length < 2 && pin && pin.t) { pin = null; setTimeout(() => el._wh.hide(), 50); } });
+    el.addEventListener("pointerdown", (e) => {
+      P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pin && pin.t) return;
+      if (P.size === 2) { const m = two(); pin = { d: m.d, f: fx(m.cx), a: whZ.a, s: whZ.b - whZ.a }; el._wh.hide(); }
+      else if (e.pointerType === "mouse") { drag = { x: e.clientX, a: whZ.a, moved: false }; el._wh.show(e); }
+      else el._wh.show(e);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (P.has(e.pointerId)) P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pin) { if (!pin.t && P.size === 2) pinchTo(two()); return; }
+      if (drag && e.buttons) {
+        const dx = (e.clientX - drag.x) / el._wh.pw, s = whZ.b - whZ.a;
+        if (Math.abs(e.clientX - drag.x) > 4) drag.moved = true;
+        if (drag.moved && s < 0.999) { whZoomSet(drag.a - dx * s, drag.a - dx * s + s); redraw(); return; }
+      }
+      if (e.pointerType === "mouse" || e.buttons) el._wh.show(e);
+    });
+    const up = (e) => { P.delete(e.pointerId); if (P.size < 2 && pin && !pin.t) pin = null; if (e.pointerType === "mouse") drag = null; else if (!P.size) setTimeout(() => el._wh.hide(), 1500); };
+    el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+    el.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { drag = null; el._wh.hide(); } });
+    el.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const f = fx(e.clientX), s0 = whZ.b - whZ.a, s = s0 * (e.deltaY > 0 ? 1.25 : 0.8), anchor = whZ.a + f * s0;
+      whZoomSet(anchor - f * Math.min(1, Math.max(WH_MIN, s)), anchor - f * Math.min(1, Math.max(WH_MIN, s)) + s); redraw();
+    }, { passive: false });
+  }
+  // 기간 버튼 (2일·7일·14일·30일) — 오른쪽 끝(지금)에 맞춤
+  function whZoomUi(el) {
+    const box = el.parentNode && el.parentNode.querySelector(".whZ"); if (!box) return;
+    const s = whZ.b - whZ.a, days = Math.round(s * 30 * 10) / 10;
+    box.querySelectorAll("button[data-d]").forEach((b) => b.classList.toggle("on", whZ.b > 0.999 && Math.abs(+b.dataset.d - days) < 0.05));
+    box.querySelector("span").textContent = s > 0.999 ? "30일 전체" : `${days < 3 ? days.toFixed(1) : Math.round(days)}일 보는 중${whZ.b > 0.999 ? "" : " · 지난 구간"}`;
+    if (box._on) return; box._on = true;
+    box.querySelectorAll("button[data-d]").forEach((b) => b.onclick = () => { const s2 = +b.dataset.d / 30; whZoomSet(1 - s2, 1); drawWhale(el); });
   }
   let whRz = 0;
   addEventListener("resize", () => { clearTimeout(whRz); whRz = setTimeout(() => { if ($("vMarket").classList.contains("on")) document.querySelectorAll(".whC").forEach(drawWhale); }, 200); });
@@ -1838,7 +1905,7 @@
     const okx = st.whaleSrc !== "binance", cur = whaleSum(whCoin);
     $("whSrc").textContent = okx ? "OKX 롱 비중" + (cur ? " · " + whAtS(cur.at) : "") : "바이낸스 선물 · 롱 비중 (OKX 자료를 못 받아 대신)";
     $("whNote").textContent = okx
-      ? "고래 = OKX에서 미결제 포지션 규모 상위 5% 트레이더의 포지션 기준, 전체 = OKX 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일이고, 맨 끝 값은 약 10분마다 갱신돼요."
+      ? "고래 = OKX에서 미결제 포지션 규모 상위 5% 트레이더의 포지션 기준, 전체 = OKX 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일이고, 맨 끝 값은 약 10분마다 갱신돼요. 두 손가락으로 벌리면 확대, 좁히면 축소, 확대한 채로 두 손가락을 옆으로 밀면 지난 구간을 봐요 (PC는 마우스 휠과 끌기)."
       : "고래 = 바이낸스 증거금 상위 20% 계좌의 포지션 기준, 전체 = 모든 계좌 수 기준 (개미가 대부분). 그래프는 4시간 단위 최근 30일이에요.";
     box.innerHTML = `<div class="seg" id="whSeg" style="margin-bottom:8px"></div>` + [whCoin].map((c) => {
       const s = whaleSum(c);
@@ -1846,6 +1913,7 @@
       return `<div class="wh"><div class="whTop"><b>${c}</b><span><i class="kW"></i>고래(${okx ? "상위 5%" : "상위 20%"}) 롱 <b>${s.w.toFixed(1)}%</b></span><span><i class="kA"></i>전체 롱 <b>${s.a.toFixed(1)}%</b></span></div>
         <label class="whPx"><input type="checkbox" id="whPxT"${whPxOn ? " checked" : ""}><i class="kP"></i>${c} 가격 겹쳐 보기</label>
         <div class="whC" data-c="${c}"></div>
+        <div class="whZ"><button data-d="2">2일</button><button data-d="7">7일</button><button data-d="14">14일</button><button data-d="30">30일</button><span></span></div>
         <table class="dst"><tr><th>롱 비중 변화</th><th>24시간</th><th>7일</th></tr>
           <tr><td>고래</td><td>${ppS(s.dw1)}</td><td>${ppS(s.dw7)}</td></tr><tr><td>전체</td><td>${ppS(s.da1)}</td><td>${ppS(s.da7)}</td></tr></table>
         <p class="mut sm whN">${whaleNote(s)}</p></div>`;
