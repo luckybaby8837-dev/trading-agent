@@ -1760,15 +1760,8 @@
   const whaleWho = () => (st.whaleSrc === "binance" ? "바이낸스 상위 20%" : "OKX 상위 5%");
   // 자료가 딱 30일치라 30일 전이 몇 시간 모자라면 첫 값을 씀 (8시간까지)
   const agoV = (arr, h) => { const t = arr[arr.length - 1].t - h * 3600e3; let b = null; for (const x of arr) if (x.t <= t) b = x; if (!b && arr[0].t - t <= 8 * 3600e3) b = arr[0]; return b ? b.v : null; };
-  // 롱 비중 변화 표에 볼 기간을 여러 개 골라 봄 (고른 것 기억) 2027-01-02 사용자 요청
-  const WH_CH = [[12, "12시간"], [24, "24시간"], [72, "3일"], [168, "7일"], [336, "14일"], [720, "30일"]];
-  let whCh = Store.pref.get("whCh", [24, 168]);
-  if (!Array.isArray(whCh) || !WH_CH.some(([h]) => whCh.includes(h))) whCh = [24, 168];
-  function whChTable(c) {
-    const d = st.whale[c], now = (a) => a[a.length - 1].v;
-    const cell = (a, h) => { const o = agoV(a, h); return `<td>${o == null ? "—" : `${ppS(now(a) - o)}<small class="mut">${o.toFixed(1)}%에서</small>`}</td>`; };
-    return `<table class="dst whCh"><tr><th>롱 비중 변화</th><th>고래</th><th>전체</th></tr>${WH_CH.filter(([h]) => whCh.includes(h)).map(([h, n]) => `<tr><td>${n} 전보다</td>${cell(d.w, h)}${cell(d.a, h)}</tr>`).join("")}</table>`;
-  }
+  // 기간 버튼 한 줄이 그래프와 롱 비중 변화를 같이 바꿈 (고른 것 기억) 2027-01-02 사용자 요청: 버튼 두 줄·긴 표가 불편
+  const WH_DAYS = [[0.5, "12시간"], [1, "24시간"], [3, "3일"], [7, "7일"], [14, "14일"], [30, "30일"]];
   function whaleSum(c) {
     const d = st.whale[c]; if (!d) return null;
     const w = d.w[d.w.length - 1].v, a = d.a[d.a.length - 1].v, df = (now, old) => (old == null ? null : now - old);
@@ -1783,7 +1776,10 @@
   const md = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
   // 확대·축소 (2026-12-30 사용자 요청): 보이는 구간 = 전체 30일 중 a~b (0~1). 두 손가락 벌리기·좁히기, PC는 휠, 끌면 옆으로
   let whZ = { a: 0, b: 1 };
-  const WH_MIN = 2 / 30; // 가장 크게 확대하면 2일
+  const WH_MIN = 0.5 / 30; // 가장 크게 확대하면 12시간
+  let whDay = Store.pref.get("whDay", 30), whDayOn = false; // 마지막에 고른 기간은 처음 그릴 때 한 번 적용
+  const whSpan = (D) => { const T0 = Math.min(D.w[0].t, D.a[0].t), T1 = Math.max(D.w[D.w.length - 1].t, D.a[D.a.length - 1].t); return { T0, T1, days: (T1 - T0) / 864e5 }; };
+  const whSetDays = (D, d) => whZoomSet(d >= 30 ? 0 : 1 - d / whSpan(D).days, 1);
   function whZoomSet(a, b) {
     let s = Math.min(1, Math.max(WH_MIN, b - a)); a = Math.max(0, Math.min(1 - s, a));
     whZ = { a, b: a + s };
@@ -1791,7 +1787,8 @@
   function drawWhale(el) {
     const c = el.dataset.c, D = st.whale[c]; if (!D) return;
     const W = Math.max(260, el.clientWidth || 320), H = 300, L = 36, R = 48, T = 10, B = 20, pw = W - L - R, ph = H - T - B;
-    const T0 = Math.min(D.w[0].t, D.a[0].t), T1 = Math.max(D.w[D.w.length - 1].t, D.a[D.a.length - 1].t);
+    if (!whDayOn) { whDayOn = true; whSetDays(D, whDay); }
+    const { T0, T1 } = whSpan(D);
     const t0 = T0 + whZ.a * (T1 - T0), t1 = T0 + whZ.b * (T1 - T0), zoomed = whZ.b - whZ.a < 0.999;
     // 보이는 구간 + 양 끝 바깥 점 하나씩 (선이 칸 끝까지 이어지게)
     const cut = (arr) => { const i0 = Math.max(0, arr.findIndex((p) => p.t >= t0) - 1); let i1 = arr.findIndex((p) => p.t > t1); i1 = i1 < 0 ? arr.length - 1 : i1; return arr.slice(i0, i1 + 1); };
@@ -1889,23 +1886,33 @@
       whZoomSet(anchor - f * Math.min(1, Math.max(WH_MIN, s)), anchor - f * Math.min(1, Math.max(WH_MIN, s)) + s); redraw();
     }, { passive: false });
   }
-  // 기간 버튼 (2일·7일·14일·30일) — 오른쪽 끝(지금)에 맞춤
+  // 기간 버튼: 오른쪽 끝(지금)에 맞춤. 손가락으로 확대해도 아래 변화 숫자는 늘 그래프에 보이는 구간과 같음
   function whZoomUi(el) {
-    const box = el.parentNode && el.parentNode.querySelector(".whZ"); if (!box) return;
-    const s = whZ.b - whZ.a, days = Math.round(s * 30 * 10) / 10;
-    box.querySelectorAll("button[data-d]").forEach((b) => b.classList.toggle("on", whZ.b > 0.999 && Math.abs(+b.dataset.d - days) < 0.05));
-    box.querySelector("span").textContent = s > 0.999 ? "30일 전체" : `${days < 3 ? days.toFixed(1) : Math.round(days)}일 보는 중${whZ.b > 0.999 ? "" : " · 지난 구간"}`;
-    if (box._on) return; box._on = true;
-    box.querySelectorAll("button[data-d]").forEach((b) => b.onclick = () => { const s2 = +b.dataset.d / 30; whZoomSet(1 - s2, 1); drawWhale(el); });
+    const c = el.dataset.c, D = st.whale[c], box = el.closest(".wh"); if (!box || !D) return;
+    const { T0, T1, days: R } = whSpan(D), s = whZ.b - whZ.a, days = s * R, live = whZ.b > 0.999;
+    const pick = live ? WH_DAYS.find(([d]) => (d >= 30 ? s > 0.999 : Math.abs(d - days) < 0.05)) : null;
+    box.querySelectorAll(".whZ button").forEach((b) => {
+      const on = !!pick && +b.dataset.d === pick[0];
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+      b.onclick = () => { whDay = +b.dataset.d; Store.pref.set("whDay", whDay); whSetDays(D, whDay); drawWhale(el); };
+    });
+    const t0 = T0 + whZ.a * (T1 - T0), t1 = live ? T1 : T0 + whZ.b * (T1 - T0);
+    const at = (arr, t) => { let b = arr[0]; for (const x of arr) if (x.t <= t + 60e3) b = x; return b.v; };
+    const ch = (arr) => { const r1 = (v) => Math.round(v * 10) / 10, o = r1(at(arr, t0)), n = r1(at(arr, t1)); return { o, n, d: n - o }; };
+    const w = ch(D.w), a = ch(D.a);
+    const dh = (t) => md(t) + (days < 4 ? ` ${new Date(t).getHours()}시` : "");
+    const name = pick ? pick[1] + " 동안" : `${dh(t0)} ~ ${live ? "지금" : dh(t1)}`;
+    const row = (k, n, v) => `<div><span><i class="${k}"></i>${n}</span><small>${v.o.toFixed(1)}% → ${v.n.toFixed(1)}%</small><b class="${Math.abs(v.d) < 0.05 ? "" : v.d > 0 ? "up" : "dn"}">${Math.abs(v.d) < 0.05 ? "0.0%p" : ppS(v.d)}</b></div>`;
+    box.querySelector(".whChB").innerHTML = `<p class="mut">${name} 롱 비중 변화</p>${row("kW", "고래", w)}${row("kA", "전체", a)}`;
+    box.querySelector(".whN").textContent = whaleNote(whaleSum(c), w.d, a.d, name);
   }
   let whRz = 0;
   addEventListener("resize", () => { clearTimeout(whRz); whRz = setTimeout(() => { if ($("vMarket").classList.contains("on")) document.querySelectorAll(".whC").forEach(drawWhale); }, 200); });
-  function whaleNote(s) {
+  function whaleNote(s, dw, da, name) {
     const gap = s.w - s.a;
-    const base = `고래 롱 비중이 전체보다 ${Math.abs(gap).toFixed(1)}%p ${gap >= 0 ? "높아요" : "낮아요"}`;
-    if (s.dw7 != null && s.da7 != null && Math.abs(s.dw7) >= 1 && Math.abs(s.da7) >= 1 && Math.sign(s.dw7) !== Math.sign(s.da7))
-      return `${base} · 7일 동안 고래는 롱 ${s.dw7 > 0 ? "늘리고" : "줄이고"}, 전체는 롱 ${s.da7 > 0 ? "늘리는" : "줄이는"} 중 (서로 반대)`;
-    return base;
+    const base = `지금 고래 롱 비중이 전체보다 ${Math.abs(gap).toFixed(1)}%p ${gap >= 0 ? "높아요" : "낮아요"}`;
+    return Math.abs(dw) >= 1 && Math.abs(da) >= 1 && Math.sign(dw) !== Math.sign(da)
+      ? `${base} · ${name} 고래는 롱이 ${dw > 0 ? "늘고" : "줄고"}, 전체는 롱이 ${da > 0 ? "늘었어요" : "줄었어요"} (서로 반대)` : base;
   }
   // BTC·ETH 는 버튼으로 바꿔 보기 (스크롤 줄이기, 마지막에 본 코인 기억) 2026-12-03 사용자 요청
   let whCoin = Store.pref.get("whCoin", "BTC");
@@ -1923,19 +1930,11 @@
       return `<div class="wh"><div class="whTop"><b>${c}</b><span><i class="kW"></i>고래(${okx ? "상위 5%" : "상위 20%"}) 롱 <b>${s.w.toFixed(1)}%</b></span><span><i class="kA"></i>전체 롱 <b>${s.a.toFixed(1)}%</b></span></div>
         <label class="whPx"><input type="checkbox" id="whPxT"${whPxOn ? " checked" : ""}><i class="kP"></i>${c} 가격 겹쳐 보기</label>
         <div class="whC" data-c="${c}"></div>
-        <div class="whZ"><button data-d="2">2일</button><button data-d="7">7일</button><button data-d="14">14일</button><button data-d="30">30일</button><span></span></div>
-        <div class="whD"><small class="mut">롱 비중 변화 기간 (여러 개 고를 수 있어요)</small>${WH_CH.map(([h, n]) => `<button data-h="${h}" aria-pressed="${whCh.includes(h)}" class="${whCh.includes(h) ? "on" : ""}">${n}</button>`).join("")}</div>
-        <div class="whChB">${whChTable(c)}</div>
-        <p class="mut sm whN">${whaleNote(s)}</p></div>`;
+        <div class="whZ">${WH_DAYS.map(([d, n]) => `<button data-d="${d}">${n}</button>`).join("")}</div>
+        <div class="whChB"></div>
+        <p class="mut sm whN"></p></div>`;
     }).join("");
     seg($("whSeg"), Market.COINS.map((c) => [c, c]), whCoin, (v) => { whCoin = v; Store.pref.set("whCoin", v); renderWhale(); });
-    box.querySelectorAll(".whD button").forEach((b) => b.onclick = () => {
-      const h = +b.dataset.h, on = whCh.includes(h);
-      if (on && whCh.length === 1) return; // 하나는 남겨 둠
-      whCh = on ? whCh.filter((x) => x !== h) : [...whCh, h]; Store.pref.set("whCh", whCh);
-      b.classList.toggle("on", !on); b.setAttribute("aria-pressed", String(!on));
-      box.querySelector(".whChB").innerHTML = whChTable(whCoin);
-    });
     if ($("whPxT")) $("whPxT").onchange = (e) => { whPxOn = e.target.checked; Store.pref.set("whPx", whPxOn); box.querySelectorAll(".whC").forEach(drawWhale); };
     box.querySelectorAll(".whC").forEach(drawWhale);
   }
